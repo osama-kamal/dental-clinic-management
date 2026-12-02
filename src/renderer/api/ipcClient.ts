@@ -371,6 +371,15 @@ export class IpcClient {
     return this.invoke('reports:kpis', this.toBackendRange(dateRange));
   }
 
+  // ==================== Dental Chart ====================
+  async getDentalChart(patientId: string) {
+    return this.invoke('dentalChart:get', patientId);
+  }
+
+  async saveDentalChart(patientId: string, chart: any, expectedRevision: number, userId: string) {
+    return this.invoke('dentalChart:save', patientId, chart, expectedRevision, userId);
+  }
+
   // ==================== Clinical Notes ====================
   async createClinicalNote(noteData: any, createdBy: string) {
     return this.invoke('clinicalNotes:create', noteData, createdBy);

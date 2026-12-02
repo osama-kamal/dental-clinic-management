@@ -8,6 +8,7 @@ import { BillingService } from '../services/BillingService';
 import { InventoryService } from '../services/InventoryService';
 import { ReportService } from '../services/ReportService';
 import { ClinicalNotesService } from '../services/ClinicalNotesService';
+import { DentalChartService } from '../services/DentalChartService';
 import { logger } from '../utils/logger';
 
 /**
@@ -41,6 +42,7 @@ export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): 
   const inventoryService = new InventoryService(dbManager);
   const reportService = new ReportService(dbManager);
   const clinicalNotesService = new ClinicalNotesService(dbManager);
+  const dentalChartService = new DentalChartService(dbManager);
 
   // Health check handlers
   ipcMain.handle('app:health', async () => {
@@ -579,6 +581,25 @@ export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): 
       return { success: true, data: kpis };
     } catch (error) {
       logger.error('Calculate KPIs failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  // ==================== Dental Chart Handlers ====================
+  ipcMain.handle('dentalChart:get', async (event, patientId: string) => {
+    try {
+      return { success: true, data: dentalChartService.getChart(patientId) };
+    } catch (error) {
+      logger.error('Get dental chart failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('dentalChart:save', async (event, patientId: string, chart: any, expectedRevision: number, userId: string) => {
+    try {
+      return { success: true, data: dentalChartService.saveChart(patientId, chart, expectedRevision, userId) };
+    } catch (error) {
+      logger.error('Save dental chart failed', { error });
       return { success: false, error: String(error) };
     }
   });

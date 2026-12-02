@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, useState } from 'react';
 import {
   Box,
   Paper,
@@ -8,8 +8,16 @@ import {
   Chip,
   Divider,
   Alert,
+  Tab,
+  Tabs,
+  CircularProgress,
 } from '@mui/material';
 import { ArrowBack, Edit, Warning } from '@mui/icons-material';
+
+// Loaded only when the dental chart tab is opened (the chart library is large).
+const DentalChartSection = React.lazy(() =>
+  import('../dental-chart/DentalChartSection').then((m) => ({ default: m.DentalChartSection }))
+);
 
 interface Patient {
   id: string;
@@ -32,6 +40,7 @@ interface PatientDetailProps {
 }
 
 export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }) => {
+  const [tab, setTab] = useState(0);
   // the backend stores allergies as a list; an empty list means none
   const allergyText = Array.isArray(patient.allergies) ? patient.allergies.join(', ') : (patient.allergies || '').trim();
   const calculateAge = (dob: string): number => {
@@ -70,6 +79,18 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
         </Alert>
       )}
 
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
+        <Tab label="Overview" />
+        <Tab label="مخطط الأسنان" />
+      </Tabs>
+
+      {tab === 1 && (
+        <Suspense fallback={<CircularProgress />}>
+          <DentalChartSection patientId={patient.id} />
+        </Suspense>
+      )}
+
+      {tab === 0 && (
       <Grid container spacing={3}>
         <Grid item xs={12} md={6}>
           <Paper sx={{ p: 3 }}>
@@ -198,6 +219,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
           </Paper>
         </Grid>
       </Grid>
+      )}
     </Box>
   );
 };

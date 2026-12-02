@@ -78,6 +78,7 @@
     "fast-check": "^3.15.0",
     "pdfkit": "^0.14.0",
     "react": "^18.2.0",
+    "react-advanced-odontogram": "^2.9.0",
     "react-dom": "^18.2.0",
     "sql.js": "^1.13.0",
     "uuid": "^9.0.1"

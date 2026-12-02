@@ -397,6 +397,23 @@ export class DatabaseManager {
           `);
         },
       },
+      {
+        version: 2,
+        up: (db: SqlJsDatabase) => {
+          // Dental chart (odontogram): one saved chart per patient, stored as the chart library's JSON
+          db.run(`
+            CREATE TABLE IF NOT EXISTS dental_charts (
+              patient_id TEXT PRIMARY KEY,
+              chart_json TEXT NOT NULL,
+              revision INTEGER NOT NULL DEFAULT 1,
+              updated_by TEXT,
+              updated_at TEXT NOT NULL,
+              FOREIGN KEY (patient_id) REFERENCES patients(id),
+              FOREIGN KEY (updated_by) REFERENCES users(id)
+            );
+          `);
+        },
+      },
     ];
   }
 

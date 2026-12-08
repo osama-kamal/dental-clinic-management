@@ -41,6 +41,14 @@ interface PatientDetailProps {
 
 export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }) => {
   const [tab, setTab] = useState(0);
+  // The dental chart holds its edits until Save, so leaving it must not drop them silently.
+  const [chartDirty, setChartDirty] = useState(false);
+  const confirmLeaveChart = (): boolean => {
+    if (!chartDirty) return true;
+    const leave = window.confirm('عندك تعديلات في مخطط الأسنان لم تُحفظ. تسيبها وتخرج؟');
+    if (leave) setChartDirty(false);
+    return leave;
+  };
   // the backend stores allergies as a list; an empty list means none
   const allergyText = Array.isArray(patient.allergies) ? patient.allergies.join(', ') : (patient.allergies || '').trim();
   const calculateAge = (dob: string): number => {
@@ -58,7 +66,13 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <Button variant="outlined" startIcon={<ArrowBack />} onClick={onClose}>
+          <Button
+            variant="outlined"
+            startIcon={<ArrowBack />}
+            onClick={() => {
+              if (confirmLeaveChart()) onClose();
+            }}
+          >
             Back
           </Button>
           <Typography variant="h4">
@@ -79,14 +93,21 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
         </Alert>
       )}
 
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
+      <Tabs
+        value={tab}
+        onChange={(_, v) => {
+          if (v === tab) return;
+          if (confirmLeaveChart()) setTab(v);
+        }}
+        sx={{ mb: 3 }}
+      >
         <Tab label="Overview" />
         <Tab label="مخطط الأسنان" />
       </Tabs>
 
       {tab === 1 && (
         <Suspense fallback={<CircularProgress />}>
-          <DentalChartSection patientId={patient.id} />
+          <DentalChartSection patientId={patient.id} onDirtyChange={setChartDirty} />
         </Suspense>
       )}
 

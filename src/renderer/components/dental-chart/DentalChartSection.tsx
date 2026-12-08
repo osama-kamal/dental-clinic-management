@@ -7,15 +7,23 @@ import { DentalChartPanel } from './DentalChartPanel';
 
 interface DentalChartSectionProps {
   patientId: string;
+  /**
+   * Called when the section gains or loses unsaved edits, so the patient screen can
+   * warn before it unmounts the chart (tab switch, back to the patient list).
+   */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /**
  * "Dental chart" tab of the patient screen: loads the saved chart, lets dentists edit it,
  * and saves it with an explicit Save button. Receptionists get a read-only chart.
  */
-export const DentalChartSection: React.FC<DentalChartSectionProps> = ({ patientId }) => {
+export const DentalChartSection: React.FC<DentalChartSectionProps> = ({ patientId, onDirtyChange }) => {
   const { user, hasPermission } = useAuth();
-  const canEdit = hasPermission('treatments:update');
+  // Charting is a clinical edit, so it needs the permission the app actually grants the
+  // Dentist role. ('treatments:update' only exists in the main-process ROLE_PERMISSIONS
+  // table, which the renderer never consults, so it read as false for every dentist.)
+  const canEdit = hasPermission('treatments:write');
   const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState<any | null>(null);
   const [revision, setRevision] = useState(0);
@@ -40,6 +48,13 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({ patientI
       cancelled = true;
     };
   }, [patientId]);
+
+  // Let the patient screen know there are unsaved edits, and clear the flag on the way out.
+  useEffect(() => {
+    onDirtyChange?.(!!pending);
+  }, [pending, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   // Warn before closing the window with unsaved changes.
   useEffect(() => {

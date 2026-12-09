@@ -2,9 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   OdontogramProvider,
   OdontogramChartSurface,
-  StatusesCard,
-  CariesCard,
-  FillingsCard,
   getStatusChart,
   importStatus,
   onStateChange,
@@ -13,6 +10,7 @@ import {
   setShowBase,
 } from 'react-advanced-odontogram';
 import 'react-advanced-odontogram/style.css';
+import { ToothEditor } from './ToothEditor';
 
 interface DentalChartPanelProps {
   /** Saved chart JSON for this patient (from the database), or null for a new chart. */
@@ -101,18 +99,7 @@ export const DentalChartPanel: React.FC<DentalChartPanelProps> = ({
       </div>
       {!readOnly && selectedTooth !== null && (
         <div className="tooth-editor">
-          <div className="tooth-editor-head">
-            <span className="num">{selectedTooth}</span>
-            <div>
-              <b>السن {selectedTooth}</b>
-              <span>اختر حالة السن أو حدد الأسطح المصابة</span>
-            </div>
-          </div>
-          <div className="tooth-editor-cards">
-            <StatusesCard />
-            <CariesCard />
-            <FillingsCard />
-          </div>
+          <ToothEditor tooth={selectedTooth} />
         </div>
       )}
     </OdontogramProvider>

@@ -1,23 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { Box, Typography, IconButton, Tooltip } from '@mui/material';
 import {
-  Box,
-  Drawer,
-  AppBar,
-  Toolbar,
-  List,
-  Typography,
-  Divider,
-  IconButton,
-  ListItem,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Avatar,
-  Menu,
-  MenuItem,
-} from '@mui/material';
-import {
-  Menu as MenuIcon,
   Dashboard,
   People,
   CalendarMonth,
@@ -25,11 +8,17 @@ import {
   Receipt,
   Inventory,
   Assessment,
-  AccountCircle,
+  Logout,
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
 
-const drawerWidth = 240;
+const SIDEBAR_WIDTH = 220;
+
+const ROLE_LABEL: Record<string, string> = {
+  Administrator: 'مدير النظام',
+  Dentist: 'طبيب أسنان',
+  Receptionist: 'موظف استقبال',
+};
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -37,150 +26,187 @@ interface AppShellProps {
   onNavigate: (page: string) => void;
 }
 
+/**
+ * Arabic-first shell: right-hand sidebar (RTL start edge), white top bar with the
+ * current section, and the page content underneath.
+ */
 export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNavigate }) => {
   const { user, logout, hasPermission } = useAuth();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 
-  const handleDrawerToggle = () => {
-    setMobileOpen(!mobileOpen);
-  };
-
-  const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
-    setAnchorEl(event.currentTarget);
-  };
-
-  const handleMenuClose = () => {
-    setAnchorEl(null);
-  };
-
-  const handleLogout = async () => {
-    handleMenuClose();
-    await logout();
-  };
-
-  // Define navigation items with role-based visibility
   const navigationItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: <Dashboard />, permission: null },
-    { id: 'patients', label: 'Patients', icon: <People />, permission: 'patients:read' },
-    { id: 'appointments', label: 'Appointments', icon: <CalendarMonth />, permission: 'appointments:read' },
-    { id: 'treatments', label: 'Treatments', icon: <MedicalServices />, permission: 'treatments:read' },
-    { id: 'billing', label: 'Billing', icon: <Receipt />, permission: 'billing:read' },
-    { id: 'inventory', label: 'Inventory', icon: <Inventory />, permission: null },
-    { id: 'reports', label: 'Reports', icon: <Assessment />, permission: null },
+    { id: 'dashboard', label: 'لوحة التحكم', icon: <Dashboard fontSize="small" />, permission: null },
+    { id: 'patients', label: 'المرضى', icon: <People fontSize="small" />, permission: 'patients:read' },
+    { id: 'appointments', label: 'المواعيد', icon: <CalendarMonth fontSize="small" />, permission: 'appointments:read' },
+    { id: 'treatments', label: 'العلاجات', icon: <MedicalServices fontSize="small" />, permission: 'treatments:read' },
+    { id: 'inventory', label: 'المخزون', icon: <Inventory fontSize="small" />, permission: null },
+    { id: 'billing', label: 'الفواتير', icon: <Receipt fontSize="small" />, permission: 'billing:read' },
+    { id: 'reports', label: 'التقارير', icon: <Assessment fontSize="small" />, permission: null },
   ];
 
-  const drawer = (
-    <div>
-      <Toolbar>
-        <Typography variant="h6" noWrap component="div">
-          Dental Clinic
-        </Typography>
-      </Toolbar>
-      <Divider />
-      <List>
-        {navigationItems
-          .filter((item) => !item.permission || hasPermission(item.permission))
-          .map((item) => (
-            <ListItem key={item.id} disablePadding>
-              <ListItemButton
-                selected={currentPage === item.id}
-                onClick={() => {
-                  onNavigate(item.id);
-                  setMobileOpen(false);
-                }}
-              >
-                <ListItemIcon>{item.icon}</ListItemIcon>
-                <ListItemText primary={item.label} />
-              </ListItemButton>
-            </ListItem>
-          ))}
-      </List>
-    </div>
-  );
+  const visibleItems = navigationItems.filter((item) => !item.permission || hasPermission(item.permission));
+  const current = navigationItems.find((item) => item.id === currentPage);
+  const fullName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim();
+  const initials = `${user?.firstName?.[0] || ''} ${user?.lastName?.[0] || ''}`.trim();
+  const today = new Date().toLocaleDateString('ar-EG', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 
   return (
-    <Box sx={{ display: 'flex' }}>
-      <AppBar
-        position="fixed"
+    <Box sx={{ display: 'flex', height: '100vh', bgcolor: '#f5f7fa', overflow: 'hidden' }}>
+      <Box
+        component="aside"
         sx={{
-          width: { sm: `calc(100% - ${drawerWidth}px)` },
-          ml: { sm: `${drawerWidth}px` },
+          width: SIDEBAR_WIDTH,
+          flex: `0 0 ${SIDEBAR_WIDTH}px`,
+          bgcolor: '#0b2a2e',
+          color: '#cbd5e1',
+          display: 'flex',
+          flexDirection: 'column',
+          p: '16px 12px',
         }}
       >
-        <Toolbar>
-          <IconButton
-            color="inherit"
-            aria-label="open drawer"
-            edge="start"
-            onClick={handleDrawerToggle}
-            sx={{ mr: 2, display: { sm: 'none' } }}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1, pt: 0.75, pb: 2.25 }}>
+          <Box
+            sx={{
+              width: 34,
+              height: 34,
+              borderRadius: '10px',
+              background: 'linear-gradient(140deg,#14b8a6,#0f766e)',
+              display: 'grid',
+              placeItems: 'center',
+              flex: '0 0 auto',
+            }}
           >
-            <MenuIcon />
-          </IconButton>
-          <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
-            {navigationItems.find((item) => item.id === currentPage)?.label || 'Dashboard'}
-          </Typography>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography variant="body2">
-              {user?.firstName} {user?.lastName}
-            </Typography>
-            <Typography variant="caption" color="inherit" sx={{ opacity: 0.7 }}>
-              ({user?.role})
-            </Typography>
-            <IconButton color="inherit" onClick={handleMenuOpen}>
-              <Avatar sx={{ width: 32, height: 32 }}>
-                <AccountCircle />
-              </Avatar>
-            </IconButton>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.9">
+              <path d="M7 3.5c2 0 2.6 1.2 5 1.2s3-1.2 5-1.2c2.2 0 3.4 2 3 4.6-.3 2.2-1.4 3-1.8 5.6-.4 2.4-.7 6.3-2.3 6.3-1.4 0-1.5-4.4-3.9-4.4s-2.5 4.4-3.9 4.4c-1.6 0-1.9-3.9-2.3-6.3C5.4 11.1 4.3 10.3 4 8.1 3.6 5.5 4.8 3.5 7 3.5Z" />
+            </svg>
           </Box>
-          <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleMenuClose}>
-            <MenuItem onClick={handleLogout}>Logout</MenuItem>
-          </Menu>
-        </Toolbar>
-      </AppBar>
-      <Box
-        component="nav"
-        sx={{ width: { sm: drawerWidth }, flexShrink: { sm: 0 } }}
-        aria-label="navigation"
-      >
-        <Drawer
-          variant="temporary"
-          open={mobileOpen}
-          onClose={handleDrawerToggle}
-          ModalProps={{
-            keepMounted: true,
-          }}
+          <Box>
+            <Typography sx={{ color: '#fff', fontSize: 15, fontWeight: 700, lineHeight: 1.2 }}>
+              عيادة الأسنان
+            </Typography>
+            <Typography sx={{ fontSize: 11, color: '#7c9ba0' }}>نظام إدارة العيادة</Typography>
+          </Box>
+        </Box>
+
+        <Box component="nav" sx={{ display: 'flex', flexDirection: 'column', gap: '2px', mt: 0.5 }}>
+          {visibleItems.map((item) => {
+            const active = currentPage === item.id;
+            return (
+              <Box
+                key={item.id}
+                component="button"
+                type="button"
+                onClick={() => onNavigate(item.id)}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1.25,
+                  px: 1.25,
+                  py: 1.1,
+                  border: 0,
+                  width: '100%',
+                  textAlign: 'start',
+                  borderRadius: '9px',
+                  cursor: 'pointer',
+                  font: 'inherit',
+                  fontSize: 13.5,
+                  fontWeight: 500,
+                  color: active ? '#fff' : '#b7c9cc',
+                  bgcolor: active ? '#12403f' : 'transparent',
+                  boxShadow: active ? 'inset -3px 0 0 #14b8a6' : 'none',
+                  '& svg': { opacity: active ? 1 : 0.85, color: active ? '#5eead4' : 'inherit' },
+                  '&:hover': { bgcolor: active ? '#12403f' : '#0e3438', color: '#fff' },
+                }}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </Box>
+            );
+          })}
+        </Box>
+
+        <Box sx={{ flex: 1 }} />
+
+        <Box
           sx={{
-            display: { xs: 'block', sm: 'none' },
-            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: drawerWidth },
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1.1,
+            p: 1.1,
+            borderRadius: '10px',
+            bgcolor: '#0e3438',
           }}
         >
-          {drawer}
-        </Drawer>
-        <Drawer
-          variant="permanent"
-          sx={{
-            display: { xs: 'none', sm: 'block' },
-            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: drawerWidth },
-          }}
-          open
-        >
-          {drawer}
-        </Drawer>
+          <Box
+            sx={{
+              width: 30,
+              height: 30,
+              borderRadius: '50%',
+              bgcolor: '#134e4a',
+              color: '#5eead4',
+              display: 'grid',
+              placeItems: 'center',
+              fontSize: 12,
+              fontWeight: 700,
+              flex: '0 0 auto',
+            }}
+          >
+            {initials}
+          </Box>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ color: '#fff', fontSize: 12.5, lineHeight: 1.3 }} noWrap>
+              {fullName}
+            </Typography>
+            <Typography sx={{ fontSize: 10.5, color: '#7c9ba0' }}>
+              {ROLE_LABEL[user?.role || ''] || user?.role}
+            </Typography>
+          </Box>
+          <Tooltip title="تسجيل الخروج">
+            <IconButton size="small" onClick={() => logout()} sx={{ color: '#7c9ba0', ml: 'auto' }}>
+              <Logout fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Box>
       </Box>
-      <Box
-        component="main"
-        sx={{
-          flexGrow: 1,
-          p: { xs: 1.5, sm: 3 },
-          // minWidth 0 lets wide tables scroll inside their own container instead of widening the page
-          minWidth: 0,
-          width: { xs: '100%', sm: `calc(100% - ${drawerWidth}px)` },
-        }}
-      >
-        <Toolbar />
-        {children}
+
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <Box
+          component="header"
+          sx={{
+            height: 56,
+            flex: '0 0 56px',
+            bgcolor: '#fff',
+            borderBottom: '1px solid #e6eaf0',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1.75,
+            px: 2.5,
+          }}
+        >
+          <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>{current?.label || 'لوحة التحكم'}</Typography>
+          <Box
+            sx={{
+              marginInlineStart: 'auto',
+              fontSize: 12,
+              color: '#64748b',
+              bgcolor: '#f4f7f9',
+              border: '1px solid #e6eaf0',
+              px: 1.4,
+              py: 0.75,
+              borderRadius: '8px',
+            }}
+          >
+            {today}
+          </Box>
+        </Box>
+
+        <Box component="main" sx={{ flex: 1, minHeight: 0, overflow: 'auto', p: '16px 20px' }}>
+          {children}
+        </Box>
       </Box>
     </Box>
   );

@@ -47,6 +47,12 @@ export class PatientService {
 
     const id = randomUUID();
     const now = new Date().toISOString();
+    // File numbers are the clinic's own numbering on the paper file; they start at 1001 and
+    // are shown to staff instead of the internal UUID.
+    const nextNumber = this.db.executeQueryOne<{ next: number }>(
+      'SELECT COALESCE(MAX(file_number), 1000) + 1 AS next FROM patients'
+    );
+    const fileNumber = nextNumber?.next ?? 1001;
 
     try {
       this.db.executeUpdate(
@@ -54,8 +60,8 @@ export class PatientService {
           id, first_name, last_name, date_of_birth, phone, email, address,
           emergency_contact_name, emergency_contact_phone,
           allergies, medical_conditions, current_medications,
-          created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          created_at, updated_at, file_number
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           data.firstName.trim(),
@@ -71,6 +77,7 @@ export class PatientService {
           JSON.stringify(data.currentMedications || []),
           now,
           now,
+          fileNumber,
         ]
       );
 
@@ -323,6 +330,7 @@ export class PatientService {
 
     return {
       id: row.id,
+      fileNumber: row.file_number ?? undefined,
       firstName: row.first_name,
       lastName: row.last_name,
       dateOfBirth: new Date(row.date_of_birth),

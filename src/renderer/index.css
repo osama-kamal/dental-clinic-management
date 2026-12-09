@@ -4,20 +4,109 @@
   box-sizing: border-box;
 }
 
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+}
+
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  /* Arabic-first stack: system faces that ship Arabic glyphs, no web fonts (the app runs offline) */
+  font-family: 'Segoe UI', Tahoma, 'Noto Sans Arabic', 'DejaVu Sans', 'Arial', sans-serif;
+  background: #f5f7fa;
+  color: #0f172a;
+  font-size: 13px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+#root {
+  height: 100vh;
+  overflow: hidden;
 }
 
-#root {
+code {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- dental chart host ---------- */
+/* The chart library brings its own shell chrome; we only render its arch surface,
+   so the surface must fill the card and keep all 16 teeth per jaw visible. */
+.chart-surface {
   width: 100%;
-  height: 100vh;
+  padding: 4px 8px 0;
+}
+
+.chart-surface svg {
+  max-width: 100%;
+}
+
+/* The library's own banner, hint line, view toggle and icon strip: the app supplies
+   its own card header, so only the arches are kept. */
+.chart-surface .chart-header {
+  display: none !important;
+}
+
+.tooth-editor {
+  border-top: 1px solid #e6eaf0;
+  background: #fbfdfe;
+  padding: 10px 14px 12px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.tooth-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-inline-end: 14px;
+  margin-bottom: 8px;
+}
+
+.tooth-editor-head .num {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #e6f5f2;
+  color: #0f766e;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tooth-editor-head b {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.tooth-editor-head span {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.tooth-editor-cards {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.tooth-editor-cards > * {
+  flex: 1 1 240px;
+  min-width: 220px;
 }

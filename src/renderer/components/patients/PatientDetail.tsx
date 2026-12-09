@@ -1,18 +1,10 @@
-import React, { Suspense, useState } from 'react';
-import {
-  Box,
-  Paper,
-  Typography,
-  Grid,
-  Button,
-  Chip,
-  Divider,
-  Alert,
-  Tab,
-  Tabs,
-  CircularProgress,
-} from '@mui/material';
-import { ArrowBack, Edit, Warning } from '@mui/icons-material';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Box, Button, CircularProgress, Paper, Tab, Tabs, Typography } from '@mui/material';
+import { ArrowForward, Edit } from '@mui/icons-material';
+import { ipcClient } from '../../api/ipcClient';
+import { formatAgeAndDate } from '../../utils/format';
+import { PatientForm } from './PatientForm';
+import { ConfirmLeaveDialog } from './ConfirmLeaveDialog';
 
 // Loaded only when the dental chart tab is opened (the chart library is large).
 const DentalChartSection = React.lazy(() =>
@@ -21,17 +13,20 @@ const DentalChartSection = React.lazy(() =>
 
 interface Patient {
   id: string;
+  fileNumber?: number;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
   phone: string;
   email?: string;
   address?: string;
-  emergencyContact?: string;
+  emergencyContact?: { name: string; phone: string } | string;
   emergencyPhone?: string;
+  medicalConditions?: string[];
   medicalHistory?: string;
   allergies?: string | string[];
   medications?: string;
+  currentMedications?: string[];
 }
 
 interface PatientDetailProps {
@@ -39,208 +34,345 @@ interface PatientDetailProps {
   onClose: () => void;
 }
 
+const asText = (value?: string | string[] | null): string =>
+  Array.isArray(value) ? value.join('، ') : (value || '').trim();
+
+/** One label/value line inside a card. */
+const InfoRow: React.FC<{ label: string; children: React.ReactNode; last?: boolean }> = ({
+  label,
+  children,
+  last,
+}) => (
+  <Box
+    sx={{
+      display: 'flex',
+      gap: 1.5,
+      py: 0.6,
+      fontSize: 12.5,
+      borderBottom: last ? 0 : '1px dashed #eef1f5',
+    }}
+  >
+    <Box sx={{ width: 104, flex: '0 0 104px', color: '#64748b' }}>{label}</Box>
+    <Box sx={{ flex: 1, fontWeight: 600 }}>{children}</Box>
+  </Box>
+);
+
+/** Empty field: plain Arabic "not recorded" plus the inline way to record it. */
+const EmptyValue: React.FC<{ text: string; onAdd?: () => void }> = ({ text, onAdd }) => (
+  <Box component="span" sx={{ color: '#94a3b8', fontWeight: 500 }}>
+    {text}
+    {onAdd && (
+      <Box
+        component="button"
+        type="button"
+        onClick={onAdd}
+        sx={{
+          border: 0,
+          background: 'none',
+          color: '#0f766e',
+          fontWeight: 600,
+          fontSize: 11.5,
+          cursor: 'pointer',
+          marginInlineStart: '6px',
+          font: 'inherit',
+          fontFamily: 'inherit',
+          '&:hover': { textDecoration: 'underline' },
+        }}
+      >
+        + إضافة
+      </Box>
+    )}
+  </Box>
+);
+
+const Card: React.FC<{ title: string; hint?: string; children: React.ReactNode }> = ({
+  title,
+  hint,
+  children,
+}) => (
+  <Paper
+    sx={{
+      border: '1px solid #e6eaf0',
+      borderRadius: '14px',
+      boxShadow: '0 1px 2px rgba(15,23,42,.04)',
+      overflow: 'hidden',
+    }}
+  >
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: '11px', borderBottom: '1px solid #e6eaf0' }}>
+      <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>{title}</Typography>
+      {hint && <Typography sx={{ marginInlineStart: 'auto', fontSize: 11.5, color: '#64748b' }}>{hint}</Typography>}
+    </Box>
+    <Box sx={{ px: 2, pt: 0.75, pb: 1.5 }}>{children}</Box>
+  </Paper>
+);
+
 export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }) => {
+  const [record, setRecord] = useState<Patient>(patient);
   const [tab, setTab] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [savingChart, setSavingChart] = useState(false);
   // The dental chart holds its edits until Save, so leaving it must not drop them silently.
   const [chartDirty, setChartDirty] = useState(false);
-  const confirmLeaveChart = (): boolean => {
-    if (!chartDirty) return true;
-    const leave = window.confirm('عندك تعديلات في مخطط الأسنان لم تُحفظ. تسيبها وتخرج؟');
-    if (leave) setChartDirty(false);
-    return leave;
-  };
-  // the backend stores allergies as a list; an empty list means none
-  const allergyText = Array.isArray(patient.allergies) ? patient.allergies.join(', ') : (patient.allergies || '').trim();
-  const calculateAge = (dob: string): number => {
-    const birthDate = new Date(dob);
-    const today = new Date();
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const monthDiff = today.getMonth() - birthDate.getMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-      age--;
+  const chartSaveRef = useRef<(() => Promise<boolean>) | null>(null);
+  const [pendingLeave, setPendingLeave] = useState<{ run: () => void } | null>(null);
+
+  const reload = useCallback(async () => {
+    const res = await ipcClient.getPatient(patient.id);
+    if (res.success && res.data) setRecord(res.data as Patient);
+  }, [patient.id]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  /** Runs `proceed` now, or asks what to do with the unsaved chart first. */
+  const askBeforeLeaving = (proceed: () => void) => {
+    if (!chartDirty) {
+      proceed();
+      return;
     }
-    return age;
+    setPendingLeave({ run: proceed });
   };
+
+  const handleSaveAndLeave = async () => {
+    const proceed = pendingLeave?.run;
+    setSavingChart(true);
+    const saved = await chartSaveRef.current?.();
+    setSavingChart(false);
+    if (saved === false) return; // save failed: stay on the chart, the chart shows the error
+    setChartDirty(false);
+    setPendingLeave(null);
+    proceed?.();
+  };
+
+  const handleDiscard = () => {
+    const proceed = pendingLeave?.run;
+    setChartDirty(false);
+    setPendingLeave(null);
+    proceed?.();
+  };
+
+  if (editing) {
+    return (
+      <PatientForm
+        patient={record as any}
+        onClose={(saved) => {
+          setEditing(false);
+          if (saved) void reload();
+        }}
+      />
+    );
+  }
+
+  const allergyText = asText(record.allergies);
+  const conditionsText = asText(record.medicalConditions);
+  const medicationsText = asText(record.currentMedications) || asText(record.medications);
+  const historyText = asText(record.medicalHistory);
+  const emergencyName = typeof record.emergencyContact === 'string' ? record.emergencyContact : record.emergencyContact?.name;
+  const emergencyPhone =
+    typeof record.emergencyContact === 'string' ? record.emergencyPhone : record.emergencyContact?.phone;
+  const initials = `${record.firstName?.[0] || ''} ${record.lastName?.[0] || ''}`.trim();
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <Button
-            variant="outlined"
-            startIcon={<ArrowBack />}
-            onClick={() => {
-              if (confirmLeaveChart()) onClose();
+      {/* patient header */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75, flexWrap: 'wrap' }}>
+        <Box
+          sx={{
+            width: 46,
+            height: 46,
+            borderRadius: '14px',
+            bgcolor: '#e6f5f2',
+            color: '#0f766e',
+            display: 'grid',
+            placeItems: 'center',
+            fontWeight: 700,
+            fontSize: 16,
+            flex: '0 0 auto',
+          }}
+        >
+          {initials}
+        </Box>
+        <Box>
+          <Typography sx={{ fontSize: 20, fontWeight: 700, lineHeight: 1.25 }}>
+            {record.firstName} {record.lastName}
+          </Typography>
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
+              color: '#64748b',
+              fontSize: 12,
+              mt: '3px',
+              flexWrap: 'wrap',
             }}
           >
-            Back
-          </Button>
-          <Typography variant="h4">
-            {patient.firstName} {patient.lastName}
-          </Typography>
+            {record.fileNumber ? <span>ملف رقم {record.fileNumber}</span> : null}
+            <Dot />
+            <span>{formatAgeAndDate(record.dateOfBirth)}</span>
+            {record.phone && (
+              <>
+                <Dot />
+                <span dir="ltr">{record.phone}</span>
+              </>
+            )}
+          </Box>
         </Box>
-        <Button variant="contained" startIcon={<Edit />}>
-          Edit
-        </Button>
+        <Box sx={{ marginInlineStart: 'auto', display: 'flex', gap: 1 }}>
+          <Button
+            variant="outlined"
+            startIcon={<ArrowForward fontSize="small" />}
+            onClick={() => askBeforeLeaving(onClose)}
+            sx={{ borderColor: '#e6eaf0', color: '#0f172a', '&:hover': { borderColor: '#cbd5e1', bgcolor: '#f7f9fb' } }}
+          >
+            رجوع
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<Edit fontSize="small" />}
+            onClick={() => setEditing(true)}
+            sx={{ bgcolor: '#0f766e', '&:hover': { bgcolor: '#0b5f58' } }}
+          >
+            تعديل الملف
+          </Button>
+        </Box>
       </Box>
 
-      {allergyText && (
-        <Alert severity="warning" icon={<Warning />} sx={{ mb: 3 }}>
-          <Typography variant="subtitle1" fontWeight="bold">
-            Allergy Warning
-          </Typography>
-          <Typography>{allergyText}</Typography>
-        </Alert>
-      )}
-
+      {/* tabs */}
       <Tabs
         value={tab}
         onChange={(_, v) => {
           if (v === tab) return;
-          if (confirmLeaveChart()) setTab(v);
+          askBeforeLeaving(() => setTab(v));
         }}
-        sx={{ mb: 3 }}
+        sx={{
+          mt: 1,
+          minHeight: 38,
+          borderBottom: '1px solid #e6eaf0',
+          '& .MuiTab-root': { minHeight: 38, fontSize: 13, fontWeight: 600, color: '#64748b', px: 1.75 },
+          '& .Mui-selected': { color: '#0f766e' },
+          '& .MuiTabs-indicator': { backgroundColor: '#0f766e', height: 2.5 },
+        }}
       >
-        <Tab label="Overview" />
+        <Tab label="نظرة عامة" />
         <Tab label="مخطط الأسنان" />
       </Tabs>
 
-      {tab === 1 && (
-        <Suspense fallback={<CircularProgress />}>
-          <DentalChartSection patientId={patient.id} onDirtyChange={setChartDirty} />
-        </Suspense>
-      )}
+      <Box sx={{ pt: 1.75 }}>
+        {tab === 1 && (
+          <Suspense
+            fallback={
+              <Box sx={{ p: 4, textAlign: 'center' }}>
+                <CircularProgress size={26} />
+              </Box>
+            }
+          >
+            <DentalChartSection
+              patientId={record.id}
+              onDirtyChange={setChartDirty}
+              saveRef={chartSaveRef}
+            />
+          </Suspense>
+        )}
 
-      {tab === 0 && (
-      <Grid container spacing={3}>
-        <Grid item xs={12} md={6}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Personal Information
-            </Typography>
-            <Divider sx={{ mb: 2 }} />
-            <Grid container spacing={2}>
-              <Grid item xs={6}>
-                <Typography variant="caption" color="text.secondary">
-                  Patient ID
-                </Typography>
-                <Typography variant="body1">{patient.id}</Typography>
-              </Grid>
-              <Grid item xs={6}>
-                <Typography variant="caption" color="text.secondary">
-                  Date of Birth
-                </Typography>
-                <Typography variant="body1">
-                  {new Date(patient.dateOfBirth).toLocaleDateString()} ({calculateAge(patient.dateOfBirth)} years)
-                </Typography>
-              </Grid>
-              <Grid item xs={6}>
-                <Typography variant="caption" color="text.secondary">
-                  Phone
-                </Typography>
-                <Typography variant="body1">{patient.phone}</Typography>
-              </Grid>
-              <Grid item xs={6}>
-                <Typography variant="caption" color="text.secondary">
-                  Email
-                </Typography>
-                <Typography variant="body1">{patient.email || '-'}</Typography>
-              </Grid>
-              <Grid item xs={12}>
-                <Typography variant="caption" color="text.secondary">
-                  Address
-                </Typography>
-                <Typography variant="body1">{patient.address || '-'}</Typography>
-              </Grid>
-            </Grid>
-          </Paper>
-        </Grid>
+        {tab === 0 && (
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1.55fr 1fr', gap: '14px', alignItems: 'start' }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <Card title="البيانات الشخصية">
+                <InfoRow label="الاسم بالكامل">
+                  {record.firstName} {record.lastName}
+                </InfoRow>
+                <InfoRow label="تاريخ الميلاد">{formatAgeAndDate(record.dateOfBirth)}</InfoRow>
+                <InfoRow label="رقم الملف">
+                  {record.fileNumber ? record.fileNumber : <EmptyValue text="غير مسجل" />}
+                </InfoRow>
+                <InfoRow label="الهاتف">
+                  <span dir="ltr">{record.phone}</span>
+                </InfoRow>
+                <InfoRow label="العنوان">
+                  {record.address ? record.address : <EmptyValue text="غير مسجل" onAdd={() => setEditing(true)} />}
+                </InfoRow>
+                <InfoRow label="البريد الإلكتروني" last>
+                  {record.email ? (
+                    <span dir="ltr">{record.email}</span>
+                  ) : (
+                    <EmptyValue text="غير مسجل" onAdd={() => setEditing(true)} />
+                  )}
+                </InfoRow>
+              </Card>
 
-        <Grid item xs={12} md={6}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Emergency Contact
-            </Typography>
-            <Divider sx={{ mb: 2 }} />
-            <Grid container spacing={2}>
-              <Grid item xs={6}>
-                <Typography variant="caption" color="text.secondary">
-                  Contact Name
-                </Typography>
-                <Typography variant="body1">{patient.emergencyContact || '-'}</Typography>
-              </Grid>
-              <Grid item xs={6}>
-                <Typography variant="caption" color="text.secondary">
-                  Contact Phone
-                </Typography>
-                <Typography variant="body1">{patient.emergencyPhone || '-'}</Typography>
-              </Grid>
-            </Grid>
-          </Paper>
-        </Grid>
+              <Card title="الملف الطبي" hint="مهم قبل أي علاج">
+                <InfoRow label="الحساسية">
+                  {allergyText ? (
+                    <Box component="span" sx={{ color: '#b45309' }}>
+                      {allergyText}
+                    </Box>
+                  ) : (
+                    <EmptyValue text="لا توجد حساسية مسجلة" onAdd={() => setEditing(true)} />
+                  )}
+                </InfoRow>
+                <InfoRow label="الأدوية الحالية">
+                  {medicationsText || <EmptyValue text="لا توجد أدوية" onAdd={() => setEditing(true)} />}
+                </InfoRow>
+                <InfoRow label="التاريخ المرضي">
+                  {conditionsText || <EmptyValue text="لا يوجد" onAdd={() => setEditing(true)} />}
+                </InfoRow>
+                <InfoRow label="ملاحظات" last>
+                  {historyText || <EmptyValue text="لا توجد ملاحظات" onAdd={() => setEditing(true)} />}
+                </InfoRow>
+              </Card>
+            </Box>
 
-        <Grid item xs={12}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Medical Information
-            </Typography>
-            <Divider sx={{ mb: 2 }} />
-            <Grid container spacing={3}>
-              <Grid item xs={12}>
-                <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                  Medical History
-                </Typography>
-                <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>
-                  {patient.medicalHistory || 'No medical history recorded'}
-                </Typography>
-              </Grid>
-              <Grid item xs={12}>
-                <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                  Allergies
-                </Typography>
-                {allergyText ? (
-                  <Chip label={allergyText} color="warning" />
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <Card title="جهة الاتصال للطوارئ">
+                {emergencyName || emergencyPhone ? (
+                  <>
+                    <InfoRow label="الاسم">{emergencyName || '—'}</InfoRow>
+                    <InfoRow label="الهاتف" last>
+                      <span dir="ltr">{emergencyPhone || '—'}</span>
+                    </InfoRow>
+                  </>
                 ) : (
-                  <Typography variant="body1">No known allergies</Typography>
+                  <Box sx={{ py: 1.5, fontSize: 12.5, color: '#64748b', fontWeight: 500 }}>
+                    لا توجد جهة اتصال مسجلة لهذا المريض.
+                    <Box
+                      component="button"
+                      type="button"
+                      onClick={() => setEditing(true)}
+                      sx={{
+                        border: 0,
+                        background: 'none',
+                        color: '#0f766e',
+                        fontWeight: 600,
+                        fontSize: 11.5,
+                        cursor: 'pointer',
+                        fontFamily: 'inherit',
+                        marginInlineStart: '6px',
+                        '&:hover': { textDecoration: 'underline' },
+                      }}
+                    >
+                      + إضافة
+                    </Box>
+                  </Box>
                 )}
-              </Grid>
-              <Grid item xs={12}>
-                <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                  Current Medications
-                </Typography>
-                <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>
-                  {patient.medications || 'No current medications'}
-                </Typography>
-              </Grid>
-            </Grid>
-          </Paper>
-        </Grid>
+              </Card>
+            </Box>
+          </Box>
+        )}
+      </Box>
 
-        <Grid item xs={12}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Treatment History
-            </Typography>
-            <Divider sx={{ mb: 2 }} />
-            <Typography color="text.secondary">
-              Treatment history will be displayed here (Task 22)
-            </Typography>
-          </Paper>
-        </Grid>
-
-        <Grid item xs={12}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Appointments
-            </Typography>
-            <Divider sx={{ mb: 2 }} />
-            <Typography color="text.secondary">
-              Appointment history will be displayed here (Task 21)
-            </Typography>
-          </Paper>
-        </Grid>
-      </Grid>
-      )}
+      <ConfirmLeaveDialog
+        open={!!pendingLeave}
+        saving={savingChart}
+        onSaveAndLeave={handleSaveAndLeave}
+        onDiscard={handleDiscard}
+        onCancel={() => setPendingLeave(null)}
+      />
     </Box>
   );
 };
+
+const Dot: React.FC = () => (
+  <Box component="span" sx={{ width: 3, height: 3, borderRadius: '50%', bgcolor: '#c3cdd8', display: 'inline-block' }} />
+);

@@ -19,11 +19,13 @@ import {
 } from '@mui/material';
 import { Add, Edit, Visibility, Search } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
+import { formatArabicDate } from '../../utils/format';
 import { PatientForm } from './PatientForm';
 import { PatientDetail } from './PatientDetail';
 
 interface Patient {
   id: string;
+  fileNumber?: number;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -58,10 +60,10 @@ export const PatientList: React.FC = () => {
       if (response.success && response.data) {
         setPatients(response.data);
       } else {
-        setError(response.error || 'Failed to load patients');
+        setError(response.error || 'تعذر تحميل قائمة المرضى');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال بقاعدة البيانات');
     } finally {
       setLoading(false);
     }
@@ -80,10 +82,10 @@ export const PatientList: React.FC = () => {
       if (response.success && response.data) {
         setPatients(response.data);
       } else {
-        setError(response.error || 'Search failed');
+        setError(response.error || 'تعذر تنفيذ البحث');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال بقاعدة البيانات');
     } finally {
       setLoading(false);
     }
@@ -115,6 +117,7 @@ export const PatientList: React.FC = () => {
   const handleDetailClose = () => {
     setShowDetail(false);
     setSelectedPatient(null);
+    loadPatients();
   };
 
   const handleChangePage = (_event: unknown, newPage: number) => {
@@ -136,10 +139,20 @@ export const PatientList: React.FC = () => {
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
-        <Typography variant="h4">Patients</Typography>
-        <Button variant="contained" startIcon={<Add />} onClick={handleAddPatient}>
-          Add Patient
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap', mb: 1.75 }}>
+        <Box>
+          <Typography sx={{ fontSize: 20, fontWeight: 700, lineHeight: 1.25 }}>المرضى</Typography>
+          <Typography sx={{ fontSize: 12, color: '#64748b', mt: '3px' }}>
+            {patients.length} مريض مسجل في العيادة
+          </Typography>
+        </Box>
+        <Button
+          variant="contained"
+          startIcon={<Add fontSize="small" />}
+          onClick={handleAddPatient}
+          sx={{ marginInlineStart: 'auto', bgcolor: '#0f766e', '&:hover': { bgcolor: '#0b5f58' } }}
+        >
+          مريض جديد
         </Button>
       </Box>
 
@@ -149,38 +162,53 @@ export const PatientList: React.FC = () => {
         </Alert>
       )}
 
-      <Paper sx={{ mb: 2, p: 2 }}>
+      <Paper
+        sx={{
+          border: '1px solid #e6eaf0',
+          borderRadius: '14px',
+          boxShadow: '0 1px 2px rgba(15,23,42,.04)',
+          p: 1.5,
+          mb: 1.75,
+        }}
+      >
         <Box sx={{ display: 'flex', gap: 1 }}>
           <TextField
             fullWidth
-            placeholder="Search by name, phone, email, or patient ID..."
+            size="small"
+            placeholder="ابحث بالاسم أو الهاتف أو رقم الملف..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
+            sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#fbfcfd', borderRadius: '9px' } }}
           />
-          <Button variant="contained" startIcon={<Search />} onClick={handleSearch}>
-            Search
+          <Button
+            variant="contained"
+            startIcon={<Search fontSize="small" />}
+            onClick={handleSearch}
+            sx={{ bgcolor: '#0f766e', '&:hover': { bgcolor: '#0b5f58' }, px: 2 }}
+          >
+            بحث
           </Button>
         </Box>
       </Paper>
 
       {loading ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-          <CircularProgress />
+          <CircularProgress size={26} />
         </Box>
       ) : (
-        <Paper>
+        <Paper sx={{ border: '1px solid #e6eaf0', borderRadius: '14px', boxShadow: '0 1px 2px rgba(15,23,42,.04)', overflow: 'hidden' }}>
           <TableContainer>
-            <Table sx={{ '& .MuiTableCell-root': { px: { xs: 1, md: 2 } } }}>
+            <Table sx={{ '& .MuiTableCell-root': { px: 2, py: 1.1, fontSize: 12.5 } }}>
               <TableHead>
-                <TableRow>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Patient ID</TableCell>
-                  <TableCell>Name</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Date of Birth</TableCell>
-                  <TableCell>Phone</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Email</TableCell>
-                  <TableCell>Allergies</TableCell>
-                  <TableCell align="right">Actions</TableCell>
+                <TableRow sx={{ '& th': { color: '#64748b', fontWeight: 600, fontSize: 11.5, borderBottom: '1px solid #e6eaf0' } }}>
+                  <TableCell>رقم الملف</TableCell>
+                  <TableCell>الاسم</TableCell>
+                  <TableCell>تاريخ الميلاد</TableCell>
+                  <TableCell>الهاتف</TableCell>
+                  <TableCell>البريد الإلكتروني</TableCell>
+                  <TableCell>الحساسية</TableCell>
+                  <TableCell align="left">إجراءات</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -188,34 +216,42 @@ export const PatientList: React.FC = () => {
                   .slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
                   .map((patient) => (
                     <TableRow key={patient.id} hover>
-                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{patient.id}</TableCell>
-                      <TableCell>
+                      <TableCell sx={{ color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>
+                        {patient.fileNumber ?? '—'}
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>
                         {patient.firstName} {patient.lastName}
                       </TableCell>
-                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{new Date(patient.dateOfBirth).toLocaleDateString()}</TableCell>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{patient.phone}</TableCell>
-                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{patient.email || '-'}</TableCell>
+                      <TableCell>{formatArabicDate(patient.dateOfBirth)}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }} dir="ltr">
+                        {patient.phone}
+                      </TableCell>
+                      <TableCell sx={{ color: patient.email ? 'inherit' : '#94a3b8' }}>
+                        {patient.email || 'غير مسجل'}
+                      </TableCell>
                       <TableCell>
                         {hasAllergies(patient.allergies) ? (
-                          <Chip label="Has Allergies" color="warning" size="small" />
+                          <Chip label="لديه حساسية" color="warning" size="small" />
                         ) : (
-                          '-'
+                          <Typography component="span" sx={{ color: '#94a3b8', fontSize: 12.5 }}>
+                            لا يوجد
+                          </Typography>
                         )}
                       </TableCell>
-                      <TableCell align="right">
-                        <IconButton size="small" onClick={() => handleViewPatient(patient)}>
-                          <Visibility />
+                      <TableCell align="left">
+                        <IconButton size="small" onClick={() => handleViewPatient(patient)} title="فتح ملف المريض">
+                          <Visibility fontSize="small" />
                         </IconButton>
-                        <IconButton size="small" onClick={() => handleEditPatient(patient)}>
-                          <Edit />
+                        <IconButton size="small" onClick={() => handleEditPatient(patient)} title="تعديل بيانات المريض">
+                          <Edit fontSize="small" />
                         </IconButton>
                       </TableCell>
                     </TableRow>
                   ))}
                 {patients.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={7} align="center">
-                      <Typography color="text.secondary">No patients found</Typography>
+                    <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                      <Typography sx={{ color: '#94a3b8', fontSize: 13 }}>لا يوجد مرضى مطابقون للبحث</Typography>
                     </TableCell>
                   </TableRow>
                 )}
@@ -230,6 +266,9 @@ export const PatientList: React.FC = () => {
             page={page}
             onPageChange={handleChangePage}
             onRowsPerPageChange={handleChangeRowsPerPage}
+            labelRowsPerPage="عدد الصفوف في الصفحة"
+            labelDisplayedRows={({ from, to, count }) => `${from}–${to} من ${count}`}
+            sx={{ borderTop: '1px solid #e6eaf0', '& .MuiTablePagination-toolbar': { minHeight: 46 } }}
           />
         </Paper>
       )}

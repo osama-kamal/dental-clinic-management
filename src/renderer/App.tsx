@@ -23,12 +23,45 @@ import { ReportViewer } from './components/reports/ReportViewer';
 import { Box, Typography } from '@mui/material';
 
 const theme = createTheme({
+  direction: 'rtl',
   palette: {
     primary: {
-      main: '#1976d2',
+      main: '#0f766e',
+      dark: '#0b5f58',
+      light: '#14b8a6',
     },
     secondary: {
-      main: '#dc004e',
+      main: '#14b8a6',
+    },
+    background: {
+      default: '#f5f7fa',
+      paper: '#ffffff',
+    },
+    text: {
+      primary: '#0f172a',
+      secondary: '#64748b',
+    },
+    divider: '#e6eaf0',
+    warning: { main: '#b45309' },
+    error: { main: '#b91c1c' },
+  },
+  typography: {
+    fontFamily:
+      "'Segoe UI', Tahoma, 'Noto Sans Arabic', 'DejaVu Sans', Arial, sans-serif",
+    button: { textTransform: 'none', fontWeight: 600 },
+  },
+  shape: { borderRadius: 10 },
+  components: {
+    MuiButton: {
+      styleOverrides: {
+        root: { textTransform: 'none', fontWeight: 600, boxShadow: 'none' },
+      },
+    },
+    MuiPaper: {
+      styleOverrides: { root: { backgroundImage: 'none' } },
+    },
+    MuiTab: {
+      styleOverrides: { root: { textTransform: 'none' } },
     },
   },
 });

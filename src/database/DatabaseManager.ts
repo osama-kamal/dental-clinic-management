@@ -414,6 +414,23 @@ export class DatabaseManager {
           `);
         },
       },
+      {
+        version: 3,
+        up: (db: SqlJsDatabase) => {
+          // Patient file number: the number the clinic writes on the paper file, shown to staff
+          // instead of the internal UUID. Existing patients are numbered in registration order
+          // starting at 1001, then the column is unique so no two patients share a file number.
+          db.run(`
+            ALTER TABLE patients ADD COLUMN file_number INTEGER;
+            UPDATE patients SET file_number = (
+              SELECT COUNT(*) FROM patients p2
+              WHERE p2.created_at < patients.created_at
+                 OR (p2.created_at = patients.created_at AND p2.id <= patients.id)
+            ) + 1000;
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_file_number ON patients(file_number);
+          `);
+        },
+      },
     ];
   }
 

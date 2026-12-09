@@ -55,16 +55,16 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
     const newErrors: Record<string, string> = {};
 
     if (!formData.firstName.trim()) {
-      newErrors.firstName = 'First name is required';
+      newErrors.firstName = 'الاسم الأول مطلوب';
     }
     if (!formData.lastName.trim()) {
-      newErrors.lastName = 'Last name is required';
+      newErrors.lastName = 'اسم العائلة مطلوب';
     }
     if (!formData.dateOfBirth) {
-      newErrors.dateOfBirth = 'Date of birth is required';
+      newErrors.dateOfBirth = 'تاريخ الميلاد مطلوب';
     }
     if (!formData.phone.trim()) {
-      newErrors.phone = 'Phone number is required';
+      newErrors.phone = 'رقم الهاتف مطلوب';
     }
 
     setErrors(newErrors);
@@ -101,10 +101,10 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
       if (response.success) {
         onClose(true);
       } else {
-        setError(response.error || 'Failed to save patient');
+        setError(response.error || 'تعذر حفظ بيانات المريض');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال بقاعدة البيانات');
     } finally {
       setLoading(false);
     }
@@ -113,11 +113,11 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
-        <Typography variant="h4">
-          {patient ? 'Edit Patient' : 'Add New Patient'}
+        <Typography sx={{ fontSize: 20, fontWeight: 700 }}>
+          {patient ? 'تعديل بيانات المريض' : 'مريض جديد'}
         </Typography>
         <Button variant="outlined" startIcon={<Cancel />} onClick={() => onClose(false)}>
-          Cancel
+          إلغاء
         </Button>
       </Box>
 
@@ -127,14 +127,14 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
         </Alert>
       )}
 
-      <Paper sx={{ p: 3 }}>
+      <Paper sx={{ p: 2.5, border: '1px solid #e6eaf0', borderRadius: '14px', boxShadow: '0 1px 2px rgba(15,23,42,.04)' }}>
         <form onSubmit={handleSubmit}>
           <Grid container spacing={3}>
             <Grid item xs={12} sm={6}>
               <TextField
                 fullWidth
                 required
-                label="First Name"
+                label="الاسم الأول"
                 value={formData.firstName}
                 onChange={handleChange('firstName')}
                 error={!!errors.firstName}
@@ -146,7 +146,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
               <TextField
                 fullWidth
                 required
-                label="Last Name"
+                label="اسم العائلة"
                 value={formData.lastName}
                 onChange={handleChange('lastName')}
                 error={!!errors.lastName}
@@ -158,7 +158,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
               <TextField
                 fullWidth
                 required
-                label="Date of Birth"
+                label="تاريخ الميلاد"
                 type="date"
                 value={formData.dateOfBirth}
                 onChange={handleChange('dateOfBirth')}
@@ -172,7 +172,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
               <TextField
                 fullWidth
                 required
-                label="Phone"
+                label="الهاتف"
                 value={formData.phone}
                 onChange={handleChange('phone')}
                 error={!!errors.phone}
@@ -183,7 +183,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
             <Grid item xs={12} sm={6}>
               <TextField
                 fullWidth
-                label="Email"
+                label="البريد الإلكتروني"
                 type="email"
                 value={formData.email}
                 onChange={handleChange('email')}
@@ -193,7 +193,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
             <Grid item xs={12} sm={6}>
               <TextField
                 fullWidth
-                label="Address"
+                label="العنوان"
                 value={formData.address}
                 onChange={handleChange('address')}
                 disabled={loading}
@@ -202,7 +202,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
             <Grid item xs={12} sm={6}>
               <TextField
                 fullWidth
-                label="Emergency Contact Name"
+                label="اسم جهة الاتصال للطوارئ"
                 value={formData.emergencyContact}
                 onChange={handleChange('emergencyContact')}
                 disabled={loading}
@@ -211,7 +211,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
             <Grid item xs={12} sm={6}>
               <TextField
                 fullWidth
-                label="Emergency Contact Phone"
+                label="هاتف جهة الاتصال"
                 value={formData.emergencyPhone}
                 onChange={handleChange('emergencyPhone')}
                 disabled={loading}
@@ -222,7 +222,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
                 fullWidth
                 multiline
                 rows={3}
-                label="Medical History"
+                label="التاريخ المرضي"
                 value={formData.medicalHistory}
                 onChange={handleChange('medicalHistory')}
                 disabled={loading}
@@ -233,11 +233,11 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
                 fullWidth
                 multiline
                 rows={2}
-                label="Allergies"
+                label="الحساسية"
                 value={formData.allergies}
                 onChange={handleChange('allergies')}
                 disabled={loading}
-                helperText="List any known allergies"
+                helperText="اكتب أي حساسية معروفة، مفصولة بفاصلة"
               />
             </Grid>
             <Grid item xs={12}>
@@ -245,7 +245,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
                 fullWidth
                 multiline
                 rows={2}
-                label="Current Medications"
+                label="الأدوية الحالية"
                 value={formData.medications}
                 onChange={handleChange('medications')}
                 disabled={loading}
@@ -258,7 +258,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
                   onClick={() => onClose(false)}
                   disabled={loading}
                 >
-                  Cancel
+                  إلغاء
                 </Button>
                 <Button
                   type="submit"
@@ -266,7 +266,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
                   startIcon={loading ? <CircularProgress size={20} /> : <Save />}
                   disabled={loading}
                 >
-                  {loading ? 'Saving...' : 'Save Patient'}
+                  {loading ? 'جاري الحفظ...' : 'حفظ بيانات المريض'}
                 </Button>
               </Box>
             </Grid>

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
-import { Save } from '@mui/icons-material';
+import { Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
+import { Save, Lock, CheckCircle } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { useAuth } from '../../context/AuthContext';
 import { DentalChartPanel } from './DentalChartPanel';
@@ -12,13 +12,31 @@ interface DentalChartSectionProps {
    * warn before it unmounts the chart (tab switch, back to the patient list).
    */
   onDirtyChange?: (dirty: boolean) => void;
+  /**
+   * Lets the patient screen trigger the same Save the header button runs, so the
+   * "save and leave" choice in the unsaved-changes dialog can finish the job.
+   */
+  saveRef?: React.MutableRefObject<(() => Promise<boolean>) | null>;
 }
+
+const LEGEND: Array<{ label: string; color: string }> = [
+  { label: 'سليم', color: '#ffffff' },
+  { label: 'تاج', color: '#0f766e' },
+  { label: 'حشوة', color: '#d97706' },
+  { label: 'مفقود', color: '#94a3b8' },
+  { label: 'زرعة', color: '#1d4ed8' },
+  { label: 'تسوس', color: '#dc2626' },
+];
 
 /**
  * "Dental chart" tab of the patient screen: loads the saved chart, lets dentists edit it,
  * and saves it with an explicit Save button. Receptionists get a read-only chart.
  */
-export const DentalChartSection: React.FC<DentalChartSectionProps> = ({ patientId, onDirtyChange }) => {
+export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
+  patientId,
+  onDirtyChange,
+  saveRef,
+}) => {
   const { user, hasPermission } = useAuth();
   // Charting is a clinical edit, so it needs the permission the app actually grants the
   // Dentist role. ('treatments:update' only exists in the main-process ROLE_PERMISSIONS
@@ -29,6 +47,7 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({ patientI
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState<any | null>(null);
   const [saving, setSaving] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
@@ -40,7 +59,7 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({ patientI
         setSaved(res.data.chart);
         setRevision(res.data.revision);
       } else if (!res.success) {
-        setMessage({ type: 'error', text: res.error || 'Could not load the dental chart' });
+        setMessage({ type: 'error', text: res.error || 'تعذر تحميل مخطط الأسنان' });
       }
       setLoading(false);
     });
@@ -67,8 +86,10 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({ patientI
     return () => window.removeEventListener('beforeunload', handler);
   }, [pending]);
 
-  const handleSave = useCallback(async () => {
-    if (!pending || !user) return;
+  /** Saves the pending chart. Returns true when there is nothing left unsaved. */
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    if (!pending) return true;
+    if (!user) return false;
     setSaving(true);
     const res = await ipcClient.saveDentalChart(patientId, pending, revision, user.id);
     setSaving(false);
@@ -76,43 +97,226 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({ patientI
       setRevision(res.data.revision);
       setSaved(res.data.chart);
       setPending(null);
+      setLastSavedAt(
+        new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+      );
       setMessage({ type: 'success', text: 'تم حفظ مخطط الأسنان' });
-    } else {
-      setMessage({ type: 'error', text: res.error || 'Save failed' });
+      return true;
     }
+    setMessage({ type: 'error', text: res.error || 'تعذر حفظ المخطط' });
+    return false;
   }, [pending, user, patientId, revision]);
+
+  useEffect(() => {
+    if (saveRef) saveRef.current = saveNow;
+  }, [saveRef, saveNow]);
 
   if (loading) {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
-        <CircularProgress />
+        <CircularProgress size={26} />
       </Box>
     );
   }
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, flexWrap: 'wrap' }}>
-        {canEdit ? (
-          <Button variant="contained" startIcon={<Save />} disabled={!pending || saving} onClick={handleSave}>
-            {saving ? 'جاري الحفظ...' : 'حفظ المخطط'}
-          </Button>
-        ) : (
-          <Typography color="text.secondary">عرض فقط (لا تملك صلاحية التعديل)</Typography>
-        )}
-        {pending && (
-          <Alert severity="warning" sx={{ py: 0 }}>
-            عندك تعديلات لم تُحفظ بعد
-          </Alert>
-        )}
-        {message && (
-          <Alert severity={message.type} onClose={() => setMessage(null)} sx={{ py: 0 }}>
-            {message.text}
-          </Alert>
-        )}
+    <Paper
+      sx={{
+        border: '1px solid #e6eaf0',
+        borderRadius: '14px',
+        boxShadow: '0 1px 2px rgba(15,23,42,.04)',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {/* card header: title, save state, actions */}
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1.25,
+          px: 2,
+          py: 1.5,
+          borderBottom: '1px solid #e6eaf0',
+          flexWrap: 'wrap',
+        }}
+      >
+        <Box>
+          <Typography sx={{ fontSize: 14, fontWeight: 700 }}>مخطط الأسنان</Typography>
+          <Typography sx={{ fontSize: 11, color: '#64748b', mt: '1px' }}>
+            {canEdit
+              ? 'التعديلات تُحفظ يدويًا · ترقيم FDI'
+              : `آخر تحديث: نسخة ${revision}`}
+          </Typography>
+        </Box>
+
+        <Box sx={{ marginInlineStart: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
+          {message && (
+            <Typography
+              sx={{
+                fontSize: 11.5,
+                fontWeight: 600,
+                color: message.type === 'error' ? '#b91c1c' : '#0b6b4f',
+              }}
+            >
+              {message.text}
+            </Typography>
+          )}
+          {canEdit ? (
+            <>
+              {pending && (
+                <Box
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 0.75,
+                    height: 26,
+                    px: 1.25,
+                    borderRadius: '99px',
+                    bgcolor: '#fef3e2',
+                    color: '#b45309',
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: '#b45309' }} />
+                  تعديلات غير محفوظة
+                </Box>
+              )}
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<Save fontSize="small" />}
+                disabled={!pending || saving}
+                onClick={() => void saveNow()}
+                sx={{ bgcolor: '#0f766e', '&:hover': { bgcolor: '#0b5f58' }, px: 1.75 }}
+              >
+                {saving ? 'جاري الحفظ...' : 'حفظ المخطط'}
+              </Button>
+            </>
+          ) : (
+            <Box
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.75,
+                height: 26,
+                px: 1.25,
+                borderRadius: '99px',
+                bgcolor: '#eef2f7',
+                color: '#475569',
+                fontSize: 11.5,
+                fontWeight: 600,
+              }}
+            >
+              <Lock sx={{ fontSize: 14 }} />
+              للعرض فقط
+            </Box>
+          )}
+        </Box>
       </Box>
+
+      {/* read-only explanation, receptionist only */}
+      {!canEdit && (
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1.25,
+            bgcolor: '#f1f5f9',
+            border: '1px solid #dce3ec',
+            color: '#334155',
+            px: 1.75,
+            py: 1.4,
+            borderRadius: '11px',
+            m: '12px 16px 0',
+          }}
+        >
+          <Box
+            sx={{
+              width: 30,
+              height: 30,
+              borderRadius: '9px',
+              bgcolor: '#e2e8f0',
+              color: '#475569',
+              display: 'grid',
+              placeItems: 'center',
+              flex: '0 0 auto',
+            }}
+          >
+            <Lock sx={{ fontSize: 16 }} />
+          </Box>
+          <Box>
+            <Typography sx={{ fontSize: 12.5, fontWeight: 700 }}>
+              أنت تستعرض المخطط بحساب استقبال — العرض فقط
+            </Typography>
+            <Typography sx={{ fontSize: 11.5, color: '#64748b' }}>
+              يمكنك الاطلاع على حالة الأسنان وآخر تحديث، والتعديل متاح للطبيب المسؤول فقط.
+            </Typography>
+          </Box>
+        </Box>
+      )}
+
       {/* The chart keeps global state, so it is keyed by patient and the saved revision. */}
-      <DentalChartPanel key={`${patientId}-${revision}`} initialChart={saved} readOnly={!canEdit} onChange={setPending} />
-    </Box>
+      <DentalChartPanel
+        key={`${patientId}-${revision}`}
+        initialChart={saved}
+        readOnly={!canEdit}
+        onChange={setPending}
+      />
+
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1.75,
+          px: 2,
+          py: 1.25,
+          borderTop: '1px solid #e6eaf0',
+          fontSize: 11.5,
+          color: '#64748b',
+          flexWrap: 'wrap',
+        }}
+      >
+        {LEGEND.map((item) => (
+          <Box key={item.label} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+            <Box
+              component="span"
+              sx={{
+                width: 12,
+                height: 12,
+                borderRadius: '4px',
+                border: '1px solid rgba(15,23,42,.12)',
+                bgcolor: item.color,
+              }}
+            />
+            {item.label}
+          </Box>
+        ))}
+        <Box sx={{ marginInlineStart: 'auto', display: 'flex', alignItems: 'center', gap: 1.25 }}>
+          {canEdit && lastSavedAt && (
+            <Box
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.5,
+                height: 24,
+                px: 1.1,
+                borderRadius: '99px',
+                bgcolor: '#eaf7f1',
+                color: '#0b6b4f',
+                fontSize: 11.5,
+                fontWeight: 600,
+              }}
+            >
+              <CheckCircle sx={{ fontSize: 13 }} />
+              آخر حفظ: اليوم {lastSavedAt}
+            </Box>
+          )}
+          <span>ترقيم FDI</span>
+        </Box>
+      </Box>
+    </Paper>
   );
 };

@@ -25,6 +25,8 @@ export interface EmergencyContact {
 
 export interface Patient {
   id: string;
+  /** Clinic file number shown to staff (the UUID stays internal). */
+  fileNumber?: number;
   firstName: string;
   lastName: string;
   dateOfBirth: Date;

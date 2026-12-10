@@ -641,6 +641,46 @@ export class DatabaseManager {
           `);
         },
       },
+      {
+        version: 10,
+        up: (db: SqlJsDatabase) => {
+          // Two lists the clinic keeps on paper today: patients due back for a check-up or a
+          // follow-up, and patients who want to be called when a slot frees up.
+          db.run(`
+            CREATE TABLE IF NOT EXISTS recalls (
+              id TEXT PRIMARY KEY,
+              patient_id TEXT NOT NULL,
+              due_date TEXT NOT NULL,
+              reason TEXT NOT NULL,
+              status TEXT NOT NULL DEFAULT 'due',
+              notes TEXT,
+              created_by TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              completed_at TEXT,
+              FOREIGN KEY (patient_id) REFERENCES patients(id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_recalls_due ON recalls(status, due_date);
+            CREATE INDEX IF NOT EXISTS idx_recalls_patient ON recalls(patient_id);
+
+            CREATE TABLE IF NOT EXISTS waiting_list (
+              id TEXT PRIMARY KEY,
+              patient_id TEXT NOT NULL,
+              reason TEXT,
+              urgency TEXT NOT NULL DEFAULT 'normal',
+              preferred_window TEXT,
+              status TEXT NOT NULL DEFAULT 'waiting',
+              notes TEXT,
+              created_by TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              booked_appointment_id TEXT,
+              FOREIGN KEY (patient_id) REFERENCES patients(id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_waiting_status ON waiting_list(status);
+          `);
+        },
+      },
     ];
   }
 

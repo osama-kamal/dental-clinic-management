@@ -250,6 +250,43 @@ export class IpcClient {
     return mapData(await this.invoke('appointments:getByDateRange', start, end), (a) => appointmentToUi(a, names));
   }
 
+  async listDueRecalls(withinDays?: number) {
+    return this.invoke('followUps:listDueRecalls', withinDays);
+  }
+
+  async createRecall(input: {
+    patientId: string;
+    dueDate: string;
+    reason: string;
+    notes?: string;
+    createdBy?: string;
+  }) {
+    return this.invoke('followUps:createRecall', input);
+  }
+
+  async setRecallStatus(id: string, status: 'booked' | 'done' | 'dismissed') {
+    return this.invoke('followUps:setRecallStatus', id, status);
+  }
+
+  async listWaiting() {
+    return this.invoke('followUps:listWaiting');
+  }
+
+  async addToWaitingList(input: {
+    patientId: string;
+    reason?: string;
+    urgency?: 'low' | 'normal' | 'high';
+    preferredWindow?: string;
+    notes?: string;
+    createdBy?: string;
+  }) {
+    return this.invoke('followUps:addWaiting', input);
+  }
+
+  async setWaitingStatus(id: string, status: 'offered' | 'booked' | 'removed') {
+    return this.invoke('followUps:setWaitingStatus', id, status);
+  }
+
   async getCallList() {
     return this.invoke('appointments:getCallList');
   }

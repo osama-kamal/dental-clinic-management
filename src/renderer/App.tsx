@@ -20,6 +20,7 @@ import { InventoryForm } from './components/inventory/InventoryForm';
 import { StockAdjustmentForm } from './components/inventory/StockAdjustmentForm';
 import { InventoryTransactionHistory } from './components/inventory/InventoryTransactionHistory';
 import { ReportDashboard } from './components/reports/ReportDashboard';
+import { FollowUpsPage } from './components/followups/FollowUpsPage';
 import { ReportGenerator } from './components/reports/ReportGenerator';
 import { ReportViewer } from './components/reports/ReportViewer';
 import { Box } from '@mui/material';
@@ -255,6 +256,8 @@ function AppContent() {
         return <Billing />;
       case 'inventory':
         return <Inventory />;
+      case 'followups':
+        return <FollowUpsPage />;
       case 'settings':
         return <ClinicSettingsPage />;
       case 'reports':

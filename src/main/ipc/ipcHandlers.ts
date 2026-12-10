@@ -2,6 +2,7 @@ import { BrowserWindow, dialog, IpcMain } from 'electron';
 import { DatabaseManager } from '../../database/DatabaseManager';
 import { AuthService } from '../services/AuthService';
 import { PatientService, mapImportColumns } from '../services/PatientService';
+import { FollowUpService } from '../services/FollowUpService';
 import { AppointmentService } from '../services/AppointmentService';
 import { TreatmentService } from '../services/TreatmentService';
 import { DiagnosisService } from '../services/DiagnosisService';
@@ -152,6 +153,63 @@ export function setupIpcHandlers(
     } catch (error) {
       logger.error('Set user active failed', { error });
       return { success: false, error: String(error) };
+    }
+  });
+
+  // ==================== Follow-ups ====================
+  const followUpService = new FollowUpService(dbManager);
+
+  ipcMain.handle('followUps:listDueRecalls', async (event, withinDays?: number) => {
+    try {
+      return { success: true, data: followUpService.listDueRecalls(withinDays ?? 30) };
+    } catch (error) {
+      logger.error('List recalls failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('followUps:createRecall', async (event, input: any) => {
+    try {
+      return { success: true, data: followUpService.createRecall(input) };
+    } catch (error) {
+      logger.error('Create recall failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('followUps:setRecallStatus', async (event, id: string, status: string) => {
+    try {
+      return { success: true, data: followUpService.setRecallStatus(id, status as any) };
+    } catch (error) {
+      logger.error('Close recall failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('followUps:listWaiting', async () => {
+    try {
+      return { success: true, data: followUpService.listWaiting() };
+    } catch (error) {
+      logger.error('List waiting list failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('followUps:addWaiting', async (event, input: any) => {
+    try {
+      return { success: true, data: followUpService.addToWaitingList(input) };
+    } catch (error) {
+      logger.error('Add to waiting list failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('followUps:setWaitingStatus', async (event, id: string, status: string) => {
+    try {
+      return { success: true, data: followUpService.setWaitingStatus(id, status as any) };
+    } catch (error) {
+      logger.error('Update waiting list failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
 

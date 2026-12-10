@@ -10,8 +10,10 @@ import {
   Assessment,
   Logout,
   Menu as MenuIcon,
+  Settings,
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import { ipcClient } from '../../api/ipcClient';
 import { G } from '../../theme/green';
 
 const SIDEBAR_WIDTH = 220;
@@ -39,6 +41,13 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
   const { user, logout, hasPermission } = useAuth();
   const isMobile = useMediaQuery('(max-width:899px)');
   const [navOpen, setNavOpen] = useState(false);
+  const [clinicName, setClinicName] = useState('عيادة الأسنان');
+
+  useEffect(() => {
+    ipcClient.getClinicSettings().then((res) => {
+      if (res.success && (res.data as any)?.name) setClinicName((res.data as any).name);
+    });
+  }, []);
 
   useEffect(() => {
     if (!isMobile) setNavOpen(false);
@@ -52,9 +61,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
     { id: 'inventory', label: 'المخزون', icon: <Inventory fontSize="small" />, permission: null },
     { id: 'billing', label: 'الفواتير', icon: <Receipt fontSize="small" />, permission: 'billing:read' },
     { id: 'reports', label: 'التقارير', icon: <Assessment fontSize="small" />, permission: null },
+    { id: 'settings', label: 'الإعدادات', icon: <Settings fontSize="small" />, permission: null, roles: ['Administrator', 'Dentist'] },
   ];
 
-  const visibleItems = navigationItems.filter((item) => !item.permission || hasPermission(item.permission));
+  const visibleItems = navigationItems.filter(
+    (item: any) =>
+      (!item.permission || hasPermission(item.permission)) &&
+      (!item.roles || item.roles.includes(user?.role || ''))
+  );
   const current = navigationItems.find((item) => item.id === currentPage);
   const fullName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim();
   const initials = `${user?.firstName?.[0] || ''} ${user?.lastName?.[0] || ''}`.trim();
@@ -120,7 +134,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
           </Box>
           <Box>
             <Typography sx={{ color: '#fff', fontSize: 15, fontWeight: 700, lineHeight: 1.2 }}>
-              عيادة الأسنان
+              {clinicName}
             </Typography>
             <Typography sx={{ fontSize: 11, color: G.sidebarMuted }}>نظام إدارة العيادة</Typography>
           </Box>

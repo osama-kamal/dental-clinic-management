@@ -1,6 +1,10 @@
 import { DatabaseManager } from '../../database/DatabaseManager';
 import { Invoice, InvoiceItem, Payment, InvoiceStatus, PaymentMethod } from '../../shared/types';
 import { logger } from '../utils/logger';
+import { ClinicSettingsService } from './ClinicSettingsService';
+import fs from 'fs';
+import path from 'path';
+import { app } from 'electron';
 import { randomUUID } from 'crypto';
 import PDFDocument from 'pdfkit';
 
@@ -331,6 +335,28 @@ export class BillingService {
     }
   }
 
+  /** Path to the bundled Arabic-capable font, or null when it is not on disk. */
+  private resolveArabicFont(): string | null {
+    const fileName = 'NotoNaskhArabic-Regular.ttf';
+    const roots: string[] = [];
+    try {
+      if (process.resourcesPath) roots.push(process.resourcesPath);
+    } catch {
+      /* not packaged */
+    }
+    try {
+      roots.push(app.getAppPath());
+    } catch {
+      /* running outside Electron, e.g. in a script */
+    }
+    roots.push(path.join(__dirname, '../../../'));
+    for (const root of roots) {
+      const candidate = path.join(root, 'resources', 'fonts', fileName);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+    return null;
+  }
+
   /**
    * Generate PDF invoice
    * Requirements: 5.8
@@ -352,16 +378,61 @@ export class BillingService {
         throw new Error('Patient not found');
       }
 
+      // The invoice header, currency and logo come from the clinic's own settings.
+      const settings = new ClinicSettingsService(this.db).getSettings();
+      const money = (amount: number) => `${amount.toFixed(2)} ${settings.currencySymbol}`;
+
       // Create PDF document
       const doc = new PDFDocument({ margin: 50 });
       const chunks: Buffer[] = [];
 
       doc.on('data', (chunk) => chunks.push(chunk));
 
-      // Header
-      doc.fontSize(20).text('INVOICE', { align: 'center' });
+      // Arabic has no glyphs in the PDF's built-in fonts, so the clinic's own name, address
+      // and currency would print as noise. A bundled Noto Naskh Arabic covers both scripts.
+      const arabicFont = this.resolveArabicFont();
+      if (arabicFont) {
+        try {
+          doc.registerFont('clinic', arabicFont);
+        } catch (error) {
+          logger.warn('Could not load the Arabic font for the invoice PDF', { error });
+        }
+      }
+      // The bundled Arabic font has no Latin letters, so every string picks the font that
+      // can actually draw it.
+      const hasArabic = (value: string) => /[\u0600-\u06FF]/.test(value);
+      const useFont = (value: string) => {
+        doc.font(hasArabic(value) && arabicFont ? 'clinic' : 'Helvetica');
+      };
+      const write = (value: string, xOrOptions?: any, y?: number) => {
+        useFont(value);
+        if (typeof xOrOptions === 'number') doc.text(value, xOrOptions, y as number);
+        else doc.text(value, xOrOptions);
+      };
+
+      // Clinic header: logo on the left, name and address beside it
+      if (settings.logoData) {
+        try {
+          doc.image(Buffer.from(settings.logoData, 'base64'), 50, 45, { fit: [70, 70] });
+        } catch (error) {
+          logger.warn('Could not draw the clinic logo on the invoice PDF', { error });
+        }
+      }
+      const headerX = settings.logoData ? 135 : 50;
+      doc.fontSize(16);
+      write(settings.name, headerX, 50);
+      if (settings.address) {
+        doc.fontSize(10);
+        write(settings.address, headerX, 70);
+      }
+      if (settings.phone) {
+        doc.fontSize(10);
+        write(settings.phone, headerX, 84);
+      }
+
+      doc.fontSize(20).font('Helvetica').text('INVOICE', { align: 'right' });
       doc.moveDown();
-      doc.fontSize(12).text(`Invoice Number: ${invoice.invoiceNumber}`);
+      doc.fontSize(12).font('Helvetica').text(`Invoice Number: ${invoice.invoiceNumber}`);
       doc.text(`Date: ${invoice.createdAt.toLocaleDateString()}`);
       if (invoice.dueDate) {
         doc.text(`Due Date: ${invoice.dueDate.toLocaleDateString()}`);
@@ -369,37 +440,51 @@ export class BillingService {
       doc.moveDown();
 
       // Patient info
-      doc.fontSize(14).text('Bill To:');
-      doc.fontSize(12).text(`${patient.first_name} ${patient.last_name}`);
+      doc.fontSize(14).font('Helvetica').text('Bill To:');
+      doc.fontSize(12);
+      write(`${patient.first_name} ${patient.last_name}`);
       if (patient.address) {
-        doc.text(patient.address);
+        write(patient.address);
       }
-      doc.text(patient.phone);
+      doc.font('Helvetica').text(patient.phone);
       doc.moveDown();
 
       // Items table
-      doc.fontSize(14).text('Items:');
+      doc.fontSize(14).font('Helvetica').text('Items:');
       doc.moveDown(0.5);
 
       invoice.items.forEach((item) => {
-        doc.fontSize(10).text(
-          `${item.description} - $${item.totalPrice.toFixed(2)}`,
-          { indent: 20 }
-        );
+        const y = doc.y;
+        doc.fontSize(10);
+        useFont(item.description);
+        doc.text(item.description, 70, y, { width: 320 });
+        useFont(money(item.totalPrice));
+        doc.text(money(item.totalPrice), 400, y, { width: 145, align: 'right' });
+        doc.y = y + 16;
       });
 
       doc.moveDown();
 
       // Totals
-      doc.fontSize(12);
-      doc.text(`Subtotal: $${invoice.subtotal.toFixed(2)}`, { align: 'right' });
-      doc.text(`Tax (${(invoice.taxRate * 100).toFixed(1)}%): $${invoice.taxAmount.toFixed(2)}`, { align: 'right' });
+      // Two columns instead of one mixed line: the label can be either script and the amount
+      // keeps its own font, without PDFKit's continued-text reflow.
+      const totalLine = (label: string, amount: string, size = 12) => {
+        const y = doc.y;
+        doc.fontSize(size);
+        useFont(label);
+        doc.text(label, 50, y, { width: 320, align: 'right' });
+        useFont(amount);
+        doc.text(amount, 380, y, { width: 165, align: 'right' });
+        doc.y = y + size + 4;
+      };
+      totalLine('Subtotal', money(invoice.subtotal));
+      totalLine(`Tax (${(invoice.taxRate * 100).toFixed(1)}%)`, money(invoice.taxAmount));
       if (invoice.discountAmount > 0) {
-        doc.text(`Discount: -$${invoice.discountAmount.toFixed(2)}`, { align: 'right' });
+        totalLine('Discount', `-${money(invoice.discountAmount)}`);
       }
-      doc.fontSize(14).text(`Total: $${invoice.totalAmount.toFixed(2)}`, { align: 'right' });
-      doc.fontSize(12).text(`Amount Paid: $${invoice.amountPaid.toFixed(2)}`, { align: 'right' });
-      doc.fontSize(14).text(`Balance Due: $${invoice.balance.toFixed(2)}`, { align: 'right' });
+      totalLine('Total', money(invoice.totalAmount), 14);
+      totalLine('Amount Paid', money(invoice.amountPaid));
+      totalLine('Balance Due', money(invoice.balance), 14);
 
       // PDFKit emits its data asynchronously: wait for 'end' before returning
       return new Promise<Buffer>((resolve, reject) => {

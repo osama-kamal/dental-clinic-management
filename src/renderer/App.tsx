@@ -12,6 +12,7 @@ import { TreatmentList } from './components/treatments/TreatmentList';
 import { ToothChartExample } from './components/treatments/ToothChartExample';
 import { InvoiceList } from './components/billing/InvoiceList';
 import { InvoiceForm } from './components/billing/InvoiceForm';
+import { ClinicSettingsPage } from './components/settings/ClinicSettingsPage';
 import { InvoicePreview } from './components/billing/InvoicePreview';
 import { PaymentForm } from './components/billing/PaymentForm';
 import { InventoryList } from './components/inventory/InventoryList';
@@ -254,6 +255,8 @@ function AppContent() {
         return <Billing />;
       case 'inventory':
         return <Inventory />;
+      case 'settings':
+        return <ClinicSettingsPage />;
       case 'reports':
         return <Reports />;
       default:

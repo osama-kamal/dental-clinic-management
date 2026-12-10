@@ -75,7 +75,16 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [clinic, setClinic] = useState<any>(null);
+  const currency = clinic?.currencySymbol || '';
+  const money = (amount: number) => `${Number(amount || 0).toFixed(2)} ${currency}`.trim();
   const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    ipcClient.getClinicSettings().then((res) => {
+      if (res.success && res.data) setClinic(res.data);
+    });
+  }, []);
 
   useEffect(() => {
     if (invoiceId && open) {
@@ -164,18 +173,27 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
             </Typography>
             <Grid container spacing={2}>
               <Grid item xs={6}>
+                {clinic?.logoData ? (
+                  <Box
+                    component="img"
+                    alt="شعار العيادة"
+                    src={`data:${clinic.logoType || 'image/png'};base64,${clinic.logoData}`}
+                    sx={{ maxHeight: 56, mb: 1 }}
+                  />
+                ) : null}
                 <Typography variant="h6" color="primary">
-                  Dental Clinic Management System
+                  {clinic?.name || 'عيادة الأسنان'}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  123 Medical Street
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  City, State 12345
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Phone: (555) 123-4567
-                </Typography>
+                {clinic?.address ? (
+                  <Typography variant="body2" color="text.secondary">
+                    {clinic.address}
+                  </Typography>
+                ) : null}
+                {clinic?.phone ? (
+                  <Typography variant="body2" color="text.secondary">
+                    {clinic.phone}
+                  </Typography>
+                ) : null}
               </Grid>
               <Grid item xs={6} sx={{ textAlign: 'right' }}>
                 <Typography variant="h6">
@@ -229,8 +247,8 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
                   <TableRow key={index}>
                     <TableCell>{item.description}</TableCell>
                     <TableCell align="right">{item.quantity}</TableCell>
-                    <TableCell align="right">${item.unitPrice.toFixed(2)}</TableCell>
-                    <TableCell align="right">${item.total.toFixed(2)}</TableCell>
+                    <TableCell align="right">{money(item.unitPrice)}</TableCell>
+                    <TableCell align="right">{money(item.total)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -242,23 +260,23 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
             <Box sx={{ width: '300px' }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
                 <Typography>Subtotal:</Typography>
-                <Typography>${invoice.subtotal.toFixed(2)}</Typography>
+                <Typography>{money(invoice.subtotal)}</Typography>
               </Box>
               {invoice.discountPercentage && invoice.discountPercentage > 0 && (
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
                   <Typography>Discount ({invoice.discountPercentage}%):</Typography>
-                  <Typography>-${invoice.discountAmount?.toFixed(2) || '0.00'}</Typography>
+                  <Typography>-{money(invoice.discountAmount || 0)}</Typography>
                 </Box>
               )}
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
                 <Typography>Tax ({invoice.taxRate}%):</Typography>
-                <Typography>${invoice.taxAmount.toFixed(2)}</Typography>
+                <Typography>{money(invoice.taxAmount)}</Typography>
               </Box>
               <Divider sx={{ my: 1 }} />
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
                 <Typography variant="h6">Total:</Typography>
                 <Typography variant="h6" color="primary">
-                  ${invoice.total.toFixed(2)}
+                  {money(invoice.total)}
                 </Typography>
               </Box>
               {invoice.payments && invoice.payments.length > 0 && (
@@ -272,14 +290,14 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
                       <Typography variant="body2" color="text.secondary">
                         {new Date(payment.paymentDate).toLocaleDateString()} - {payment.paymentMethod}
                       </Typography>
-                      <Typography variant="body2">-${payment.amount.toFixed(2)}</Typography>
+                      <Typography variant="body2">-{money(payment.amount)}</Typography>
                     </Box>
                   ))}
                   <Divider sx={{ my: 1 }} />
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                     <Typography variant="h6">Balance Due:</Typography>
                     <Typography variant="h6" color={invoice.balance > 0 ? 'error' : 'success'}>
-                      ${invoice.balance.toFixed(2)}
+                      {money(invoice.balance)}
                     </Typography>
                   </Box>
                 </>

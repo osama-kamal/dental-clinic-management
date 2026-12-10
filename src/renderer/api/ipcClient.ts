@@ -255,6 +255,16 @@ export class IpcClient {
     return this.invoke('treatments:getByPatient', patientId);
   }
 
+  // ==================== Clinic settings ====================
+
+  async getClinicSettings() {
+    return this.invoke('settings:get');
+  }
+
+  async updateClinicSettings(input: any) {
+    return this.invoke('settings:update', input);
+  }
+
   // ==================== Diagnoses ====================
 
   async createDiagnosis(patientId: string, input: any, diagnosedBy: string) {

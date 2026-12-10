@@ -77,6 +77,13 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
 
   useEffect(() => {
     loadInitialData();
+    // The clinic's default tax applies to a new invoice; it stays editable.
+    ipcClient.getClinicSettings().then((res) => {
+      if (res.success && res.data) {
+        const rate = Number((res.data as any).taxRate || 0);
+        if (rate > 0) setTaxRate(rate);
+      }
+    });
   }, []);
 
   useEffect(() => {

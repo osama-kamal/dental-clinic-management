@@ -5,6 +5,7 @@ import { PatientService } from '../services/PatientService';
 import { AppointmentService } from '../services/AppointmentService';
 import { TreatmentService } from '../services/TreatmentService';
 import { DiagnosisService } from '../services/DiagnosisService';
+import { ClinicSettingsService } from '../services/ClinicSettingsService';
 import { BillingService } from '../services/BillingService';
 import { InventoryService } from '../services/InventoryService';
 import { ReportService } from '../services/ReportService';
@@ -41,6 +42,7 @@ export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): 
   const appointmentService = new AppointmentService(dbManager);
   const treatmentService = new TreatmentService(dbManager);
   const diagnosisService = new DiagnosisService(dbManager);
+  const clinicSettingsService = new ClinicSettingsService(dbManager);
   const billingService = new BillingService(dbManager);
   const inventoryService = new InventoryService(dbManager);
   const reportService = new ReportService(dbManager);
@@ -322,6 +324,24 @@ export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): 
     } catch (error) {
       logger.error('Get treatments by patient failed', { error });
       return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('settings:get', async () => {
+    try {
+      return { success: true, data: clinicSettingsService.getSettings() };
+    } catch (error) {
+      logger.error('Get clinic settings failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('settings:update', async (event, input: any) => {
+    try {
+      return { success: true, data: clinicSettingsService.updateSettings(input) };
+    } catch (error) {
+      logger.error('Update clinic settings failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
 

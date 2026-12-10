@@ -555,6 +555,37 @@ export class DatabaseManager {
           `);
         },
       },
+      {
+        version: 7,
+        up: (db: SqlJsDatabase) => {
+          // One row of clinic identity: the invoice header, the currency and the default tax
+          // come from here instead of being hardcoded in the screens and the PDF.
+          db.run(`
+            CREATE TABLE IF NOT EXISTS clinic_settings (
+              id TEXT PRIMARY KEY,
+              name TEXT NOT NULL,
+              address TEXT,
+              phone TEXT,
+              logo_data TEXT,
+              logo_type TEXT,
+              currency_code TEXT NOT NULL,
+              currency_symbol TEXT NOT NULL,
+              tax_rate REAL NOT NULL DEFAULT 0,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            );
+          `);
+          const now = new Date().toISOString();
+          db.run(
+            `INSERT INTO clinic_settings (
+              id, name, address, phone, logo_data, logo_type,
+              currency_code, currency_symbol, tax_rate, created_at, updated_at
+            ) SELECT 'clinic', 'عيادة الأسنان', NULL, NULL, NULL, NULL, 'EGP', 'ج.م', 0, ?, ?
+            WHERE NOT EXISTS (SELECT 1 FROM clinic_settings WHERE id = 'clinic')`,
+            [now, now]
+          );
+        },
+      },
     ];
   }
 

@@ -72,6 +72,9 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
   const [cost, setCost] = useState('');
   const [treatmentNotes, setTreatmentNotes] = useState('');
   const [formError, setFormError] = useState('');
+  const [stockItems, setStockItems] = useState<any[]>([]);
+  const [stockItemId, setStockItemId] = useState('');
+  const [stockQty, setStockQty] = useState('1');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -97,6 +100,14 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!canChart) return;
+    (async () => {
+      const res = await ipcClient.searchInventory({});
+      if (res.success && Array.isArray(res.data)) setStockItems(res.data);
+    })();
+  }, [canChart]);
 
   const openWalkIn = async () => {
     setBusy(true);
@@ -144,6 +155,8 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
     setTooth('');
     setCost('');
     setTreatmentNotes('');
+    setStockItemId('');
+    setStockQty('1');
     setFormError('');
   };
 
@@ -162,6 +175,11 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
     setBusy(true);
     setFormError('');
     try {
+      const usedQuantity = Number(stockQty);
+      if (stockItemId && (!Number.isFinite(usedQuantity) || usedQuantity <= 0)) {
+        setFormError('اكتب كمية صحيحة للصنف المستخدم');
+        return;
+      }
       const res = await ipcClient.addTreatmentsToVisit(
         addingTo.id,
         [
@@ -171,6 +189,7 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
             estimatedCost: parsedCost,
             notes: treatmentNotes.trim() || undefined,
             toothNumber: parsedTooth,
+            materialsUsed: stockItemId ? [{ itemId: stockItemId, quantity: usedQuantity }] : undefined,
           },
         ],
         user?.id || ''
@@ -180,7 +199,11 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
         return;
       }
       setAddingTo(null);
-      setNotice('تم تسجيل العلاج في الزيارة وأضيف إلى خطة المريض');
+      setNotice(
+        stockItemId
+          ? 'تم تسجيل العلاج كمنتهٍ في الزيارة، وخصم الصنف من المخزون، وأضيف إلى خطة المريض'
+          : 'تم تسجيل العلاج كمنتهٍ في الزيارة وأضيف إلى خطة المريض'
+      );
       await load();
     } finally {
       setBusy(false);
@@ -368,7 +391,8 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
         <DialogTitle sx={{ fontSize: 16, fontWeight: 700 }}>تسجيل علاج في الزيارة</DialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: 12, color: G.textSecondary, mb: 1.5 }}>
-            العلاج يُسجَّل داخل الزيارة ويظهر أيضًا في خطة {patientName}.
+            العلاج يُسجَّل كمنتهٍ داخل الزيارة، ويظهر أيضًا في خطة {patientName}. اختيار صنف من
+            المخزون اختياري، وبدونه يُسجَّل العلاج بدون خصم.
           </Typography>
           {formError && (
             <Alert severity="error" sx={{ mb: 1.5 }}>
@@ -402,6 +426,33 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
               label="التكلفة"
               value={cost}
               onChange={(e) => setCost(e.target.value.replace(/[^0-9.]/g, ''))}
+              sx={{ flex: 1 }}
+              inputProps={{ dir: 'ltr' }}
+            />
+          </Box>
+          <Box sx={{ display: 'flex', gap: 1.5, mt: 1.5 }}>
+            <TextField
+              select
+              fullWidth
+              label="صنف من المخزون (اختياري)"
+              value={stockItemId}
+              onChange={(e) => setStockItemId(e.target.value)}
+              sx={{ flex: 2 }}
+            >
+              <MenuItem value="">
+                <em>بدون خصم من المخزون</em>
+              </MenuItem>
+              {stockItems.map((item) => (
+                <MenuItem key={item.id} value={item.id}>
+                  {`${item.name} (${item.currentQuantity} ${item.unitOfMeasure || ''})`}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              label="الكمية"
+              value={stockQty}
+              onChange={(e) => setStockQty(e.target.value.replace(/[^0-9.]/g, ''))}
+              disabled={!stockItemId}
               sx={{ flex: 1 }}
               inputProps={{ dir: 'ltr' }}
             />

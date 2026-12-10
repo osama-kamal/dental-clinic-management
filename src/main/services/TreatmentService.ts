@@ -12,6 +12,8 @@ export interface TreatmentInput {
   visitId?: string;
   /** FDI tooth number, 11-48. */
   toothNumber?: number;
+  /** Stocked items consumed by the work, deducted when it is recorded as done in a visit. */
+  materialsUsed?: MaterialUsage[];
 }
 
 export interface MaterialUsage {
@@ -235,6 +237,11 @@ export class TreatmentService {
       if (treatment.toothNumber !== undefined && treatment.toothNumber !== null) {
         this.assertToothNumber(treatment.toothNumber);
       }
+      for (const material of treatment.materialsUsed || []) {
+        if (!material.itemId || !Number.isFinite(material.quantity) || material.quantity <= 0) {
+          throw new Error('A used stock item needs a quantity greater than zero');
+        }
+      }
     }
 
     const patientId = visit.patient_id as string;
@@ -259,18 +266,24 @@ export class TreatmentService {
         }
 
         for (const treatment of treatments) {
+          const treatmentId = randomUUID();
+          // Work recorded during a visit was actually done, so it goes in as completed and
+          // its materials leave stock, the same way completeTreatment() records it.
           this.db.executeUpdate(
             `INSERT INTO treatments (
               id, treatment_plan_id, code, description, estimated_cost,
-              status, notes, visit_id, tooth_number, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              status, completed_date, completed_by, notes, visit_id, tooth_number,
+              created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
-              randomUUID(),
+              treatmentId,
               planId,
               treatment.code.trim(),
               treatment.description.trim(),
               treatment.estimatedCost,
-              'Planned' as TreatmentStatus,
+              'Completed' as TreatmentStatus,
+              now,
+              createdBy,
               treatment.notes?.trim() || null,
               visitId,
               treatment.toothNumber ?? null,
@@ -278,6 +291,10 @@ export class TreatmentService {
               now,
             ]
           );
+
+          if (treatment.materialsUsed && treatment.materialsUsed.length > 0) {
+            this.deductMaterials(treatment.materialsUsed, treatmentId, createdBy, now);
+          }
         }
 
         this.db.executeUpdate(
@@ -303,6 +320,53 @@ export class TreatmentService {
       [visitId]
     );
     return rows.map((row) => this.mapRowToTreatment(row));
+  }
+
+  /** Take the materials a completed treatment used out of stock, inside the caller's transaction. */
+  private deductMaterials(
+    materials: MaterialUsage[],
+    treatmentId: string,
+    performedBy: string,
+    now: string
+  ): void {
+    for (const material of materials) {
+      const item = this.db.executeQueryOne<any>(
+        'SELECT current_quantity FROM inventory_items WHERE id = ?',
+        [material.itemId]
+      );
+
+      if (!item) {
+        throw new Error(`Inventory item not found: ${material.itemId}`);
+      }
+
+      const newQuantity = item.current_quantity - material.quantity;
+      if (newQuantity < 0) {
+        throw new Error(`Insufficient inventory for item: ${material.itemId}`);
+      }
+
+      this.db.executeUpdate(
+        'UPDATE inventory_items SET current_quantity = ?, updated_at = ? WHERE id = ?',
+        [newQuantity, now, material.itemId]
+      );
+
+      this.db.executeUpdate(
+        `INSERT INTO inventory_transactions (
+          id, item_id, transaction_type, quantity_change, quantity_after,
+          reason, reference_id, performed_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          randomUUID(),
+          material.itemId,
+          'Usage',
+          -material.quantity,
+          newQuantity,
+          'Treatment completion',
+          treatmentId,
+          performedBy,
+          now,
+        ]
+      );
+    }
   }
 
   private assertToothNumber(tooth: number): void {
@@ -377,47 +441,12 @@ export class TreatmentService {
 
         // Deduct inventory if materials were used
         if (completionData.materialsUsed && completionData.materialsUsed.length > 0) {
-          for (const material of completionData.materialsUsed) {
-            // Get current quantity
-            const item = this.db.executeQueryOne<any>(
-              'SELECT current_quantity FROM inventory_items WHERE id = ?',
-              [material.itemId]
-            );
-
-            if (!item) {
-              throw new Error(`Inventory item not found: ${material.itemId}`);
-            }
-
-            const newQuantity = item.current_quantity - material.quantity;
-            if (newQuantity < 0) {
-              throw new Error(`Insufficient inventory for item: ${material.itemId}`);
-            }
-
-            // Update inventory quantity
-            this.db.executeUpdate(
-              'UPDATE inventory_items SET current_quantity = ?, updated_at = ? WHERE id = ?',
-              [newQuantity, now, material.itemId]
-            );
-
-            // Record transaction
-            this.db.executeUpdate(
-              `INSERT INTO inventory_transactions (
-                id, item_id, transaction_type, quantity_change, quantity_after,
-                reason, reference_id, performed_by, created_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-              [
-                randomUUID(),
-                material.itemId,
-                'Usage',
-                -material.quantity,
-                newQuantity,
-                'Treatment completion',
-                treatmentId,
-                completionData.completedBy,
-                now,
-              ]
-            );
-          }
+          this.deductMaterials(
+            completionData.materialsUsed,
+            treatmentId,
+            completionData.completedBy,
+            now
+          );
         }
       });
 

@@ -245,6 +245,44 @@ describe('IPC session and role enforcement (real database, real handlers)', () =
     expect(after.amount_paid).toBe(400);
   });
 
+  test('reusing a request id for a different invoice or amount is refused, not silently accepted', async () => {
+    const now = new Date().toISOString();
+    db.executeUpdate(
+      `INSERT INTO invoices (id, invoice_number, patient_id, subtotal, tax_rate, tax_amount, discount_amount, total_amount, amount_paid, balance, status, due_date, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ['inv-replay', 'INV-REPLAY-1', 'p-retry', 500, 0, 0, 0, 500, 0, 500, 'Unpaid', null, ids.rec, now, now]
+    );
+    db.executeUpdate(
+      `INSERT INTO invoices (id, invoice_number, patient_id, subtotal, tax_rate, tax_amount, discount_amount, total_amount, amount_paid, balance, status, due_date, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ['inv-conflict', 'INV-CONFLICT-1', 'p-retry', 500, 0, 0, 0, 500, 0, 500, 'Unpaid', null, ids.rec, now, now]
+    );
+    const payment = { amount: 100, method: 'Cash', date: new Date() };
+    const ok = await call(RECEPTION, 'billing:recordPayment', 'inv-replay', payment, 'ignored', 'req-shared-1');
+    expect(ok.success).toBe(true);
+
+    // Same id, same payment: a replay.
+    const replay = await call(RECEPTION, 'billing:recordPayment', 'inv-replay', payment, 'ignored', 'req-shared-1');
+    expect(replay.success).toBe(true);
+
+    // Same id, different invoice: refused, and the other invoice is untouched.
+    const wrongInvoice = await call(RECEPTION, 'billing:recordPayment', 'inv-conflict', payment, 'ignored', 'req-shared-1');
+    expect(wrongInvoice.success).toBe(false);
+    expect(String(wrongInvoice.error)).toContain('رقم الطلب');
+    const other = db.executeQueryOne<any>('SELECT amount_paid FROM invoices WHERE id = ?', ['inv-conflict']);
+    expect(other.amount_paid).toBe(0);
+
+    // Same id, different amount: refused.
+    const wrongAmount = await call(RECEPTION, 'billing:recordPayment', 'inv-replay', { ...payment, amount: 150 }, 'ignored', 'req-shared-1');
+    expect(wrongAmount.success).toBe(false);
+    expect(String(wrongAmount.error)).toContain('رقم الطلب');
+
+    const paid = db.executeQueryOne<any>('SELECT amount_paid FROM invoices WHERE id = ?', ['inv-replay']);
+    expect(paid.amount_paid).toBe(100);
+    const rows = db.executeQuery<any>('SELECT id FROM payments WHERE invoice_id = ?', ['inv-replay']);
+    expect(rows.length).toBe(1);
+  });
+
   test('every allow entry names a channel that really exists', () => {
     for (const [role, patterns] of Object.entries(ROLE_ALLOW)) {
       for (const pattern of patterns) {

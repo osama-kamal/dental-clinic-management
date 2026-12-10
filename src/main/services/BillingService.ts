@@ -15,6 +15,10 @@ export interface InvoiceInput {
   dueDate?: Date;
 }
 
+/** Raised when a request id is reused for a different payment. */
+export const REQUEST_ID_CONFLICT_MESSAGE =
+  'رقم الطلب مستخدم بالفعل لدفعة مختلفة. حدّث الشاشة وتحقق من الدفعة قبل المحاولة مرة أخرى.';
+
 export interface PaymentInput {
   amount: number;
   method: PaymentMethod;
@@ -229,8 +233,19 @@ export class BillingService {
         // A retry carries the same request id: the payment already landed, so report the invoice
         // as it stands instead of taking the money twice.
         if (requestId) {
-          const existing = this.db.executeQueryOne<any>('SELECT id FROM payments WHERE request_id = ?', [requestId]);
+          const existing = this.db.executeQueryOne<any>(
+            'SELECT id, invoice_id, amount, method FROM payments WHERE request_id = ?',
+            [requestId]
+          );
           if (existing) {
+            // The same id must mean the same payment. A different invoice or amount is a different
+            // payment wearing someone else's id: refuse it instead of returning a wrong invoice.
+            const sameInvoice = existing.invoice_id === invoiceId;
+            const sameAmount = Math.abs(Number(existing.amount) - Number(payment.amount)) < 0.005;
+            const sameMethod = existing.method === payment.method;
+            if (!sameInvoice || !sameAmount || !sameMethod) {
+              throw new Error(REQUEST_ID_CONFLICT_MESSAGE);
+            }
             replayed = true;
             return;
           }

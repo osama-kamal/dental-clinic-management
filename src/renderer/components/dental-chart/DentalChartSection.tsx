@@ -15,6 +15,7 @@ import {
 } from '@mui/material';
 import { Save, Lock, CheckCircle, MedicalServices } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
+import { classifySaveResult, sameChart } from '../../utils/saveOutcome';
 import { useAuth } from '../../context/AuthContext';
 import { DentalChartPanel } from './DentalChartPanel';
 import { DENTITIONS, displayedTooth, readChart, type ChartBundle, type Dentition } from './dentition';
@@ -84,6 +85,8 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
   const [draft, setDraft] = useState<Record<Dentition, any | null>>({ permanent: null, primary: null });
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
+  // A save whose outcome the host never confirmed: the edits stay on screen until we know.
+  const [unknownSave, setUnknownSave] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   // Treatment recorded straight from the chart: the tooth is the one the dentist selected.
@@ -151,27 +154,79 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
     return () => window.removeEventListener('beforeunload', handler);
   }, [pending]);
 
-  /** Saves the pending charts. Returns true when there is nothing left unsaved. */
+  /**
+   * Saves the pending charts. Returns true when there is nothing left unsaved.
+   *
+   * A refused save leaves the edits on screen and says so. A save with no answer is reported as
+   * exactly that - we do not know whether it landed - and the next attempt asks the host what it
+   * holds before writing again, so a landed save is recognised and a lost one is retried.
+   */
   const saveNow = useCallback(async (): Promise<boolean> => {
-    if (!pending) return true;
     if (!user) return false;
+
+    if (unknownSave) {
+      setSaving(true);
+      let check: any;
+      try {
+        check = await ipcClient.getDentalChart(patientId);
+      } catch {
+        check = undefined;
+      }
+      setSaving(false);
+      if (classifySaveResult(check) === 'saved') {
+        const hostChart = readChart(check.data.chart);
+        setStored(hostChart);
+        setRevision(check.data.revision ?? revision);
+        if (pending && sameChart(pending, hostChart.charts)) {
+          setDraft({ ...hostChart.charts });
+          setUnknownSave(false);
+          setLastSavedAt(
+            new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+          );
+          setMessage({ type: 'success', text: 'وصل الحفظ السابق، والتعديلات محفوظة' });
+          return true;
+        }
+        setUnknownSave(false);
+      } else if (classifySaveResult(check) === 'failed') {
+        setMessage({ type: 'error', text: 'تعذر التحقق من الحفظ، أعد المحاولة' });
+        return false;
+      }
+    }
+
+    if (!pending) return true;
     setSaving(true);
-    const res = await ipcClient.saveDentalChart(patientId, pending, revision, user.id);
+    let res: any;
+    try {
+      res = await ipcClient.saveDentalChart(patientId, pending, revision, user.id);
+    } catch {
+      res = undefined;
+    }
     setSaving(false);
-    if (res.success && res.data) {
+
+    const outcome = classifySaveResult(res);
+    if (outcome === 'saved') {
       const saved = readChart(res.data.chart);
       setRevision(res.data.revision);
       setStored(saved);
       setDraft({ ...saved.charts });
+      setUnknownSave(false);
       setLastSavedAt(
         new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
       );
       setMessage({ type: 'success', text: 'تم حفظ مخطط الأسنان' });
       return true;
     }
-    setMessage({ type: 'error', text: res.error || 'تعذر حفظ المخطط' });
+    if (outcome === 'failed') {
+      setMessage({ type: 'error', text: res.error || 'تعذر حفظ المخطط، والتعديلات لسه على الشاشة' });
+      return false;
+    }
+    setUnknownSave(true);
+    setMessage({
+      type: 'error',
+      text: 'انقطع الاتصال أثناء الحفظ. مش متأكدين إذا وصل ولا لأ، وتعديلاتك لسه على الشاشة. أعد المحاولة.',
+    });
     return false;
-  }, [pending, user, patientId, revision]);
+  }, [pending, user, patientId, revision, unknownSave]);
 
   useEffect(() => {
     if (saveRef) saveRef.current = saveNow;

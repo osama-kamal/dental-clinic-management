@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -42,6 +42,37 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [currency, setCurrency] = useState('');
+  /**
+   * One id per payment attempt, kept in storage so a retry after a lost connection or a restart
+   * carries the same id and the server can tell it apart from a second payment. Changing the
+   * amount or the method makes it a different payment, so it gets a new id.
+   */
+  const requestId = useRef<string>('');
+  const requestKey = invoice?.id ? `payment-request:${invoice.id}` : '';
+
+  useEffect(() => {
+    if (!invoice?.id) return;
+    const key = `payment-request:${invoice.id}`;
+    const mint = () => {
+      const id =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `pay-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      localStorage.setItem(key, JSON.stringify({ id, amount: invoice.balance, method: 'Cash' }));
+      return id;
+    };
+    try {
+      const stored = localStorage.getItem(key);
+      if (!stored) {
+        requestId.current = mint();
+        return;
+      }
+      const parsed = JSON.parse(stored);
+      requestId.current = parsed?.id || mint();
+    } catch {
+      requestId.current = mint();
+    }
+  }, [invoice?.id, invoice?.balance]);
 
   useEffect(() => {
     ipcClient.getClinicSettings().then((res) => {
@@ -59,14 +90,39 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
     setLoading(true);
     setError('');
 
+    // A changed amount or method is a different payment, so it must not reuse the earlier id.
+    if (requestKey) {
+      try {
+        const stored = localStorage.getItem(requestKey);
+        const parsed = stored ? JSON.parse(stored) : null;
+        if (!requestId.current || !parsed || parsed.amount !== amount || parsed.method !== paymentMethod) {
+          requestId.current =
+            typeof crypto !== 'undefined' && 'randomUUID' in crypto
+              ? crypto.randomUUID()
+              : `pay-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+          localStorage.setItem(requestKey, JSON.stringify({ id: requestId.current, amount, method: paymentMethod }));
+        }
+      } catch {
+        /* storage unavailable: the id in memory still keeps this attempt's retries together */
+      }
+    }
+
     try {
       const response = await ipcClient.recordPayment(
         invoice.id,
         { amount, paymentMethod, reference, notes },
-        user.id
+        user.id,
+        requestId.current
       );
 
       if (response.success) {
+        if (requestKey) {
+          try {
+            localStorage.removeItem(requestKey);
+          } catch {
+            /* nothing to clean up */
+          }
+        }
         onClose(true);
       } else {
         setError(response.error || 'فشل تسجيل الدفعة');

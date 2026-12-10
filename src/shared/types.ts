@@ -181,9 +181,15 @@ export interface Invoice {
   balance: number;
   status: InvoiceStatus;
   dueDate?: Date;
+  /** The payments recorded against this invoice, including any that were reversed. */
+  payments?: Payment[];
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
+  /** Why the invoice was cancelled, who did it and when. */
+  cancelReason?: string;
+  cancelledAt?: Date;
+  cancelledBy?: string;
 }
 
 export interface Payment {
@@ -195,6 +201,10 @@ export interface Payment {
   paymentDate: Date;
   recordedBy: string;
   createdAt: Date;
+  /** Set when the payment was taken back. A reversed payment no longer counts towards the paid amount. */
+  reversedAt?: Date;
+  reversedBy?: string;
+  reverseReason?: string;
 }
 
 // Inventory types

@@ -27,6 +27,22 @@ export interface DiscountInput {
   percentage: number;
 }
 
+export interface InvoiceUpdateInput {
+  items?: Array<{ id: string; description: string; quantity: number; unitPrice: number }>;
+  taxRate?: number;
+  discountAmount?: number;
+  dueDate?: string | null;
+}
+
+export interface AuditEntry {
+  id: string;
+  action: string;
+  details: any;
+  userId: string | null;
+  userName: string | null;
+  createdAt: Date;
+}
+
 export class BillingService {
   constructor(private db: DatabaseManager) {}
 
@@ -335,6 +351,308 @@ export class BillingService {
     }
   }
 
+  /**
+   * Record what changed on an invoice, so a correction can always be explained later.
+   */
+  private writeAudit(
+    entityType: string,
+    entityId: string,
+    action: string,
+    details: any,
+    userId: string | null
+  ): void {
+    this.db.executeUpdate(
+      `INSERT INTO audit_log (id, entity_type, entity_id, action, details, user_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [randomUUID(), entityType, entityId, action, JSON.stringify(details ?? {}), userId, new Date().toISOString()]
+    );
+  }
+
+  /** Rebuild the paid amount, balance and status from the payments that still count. */
+  private recalculateInvoice(invoiceId: string): void {
+    const invoice = this.getInvoice(invoiceId);
+    if (!invoice) {
+      throw new Error('الفاتورة مش موجودة');
+    }
+    if (invoice.status === 'Cancelled') {
+      return;
+    }
+
+    const paidRow = this.db.executeQueryOne<any>(
+      `SELECT COALESCE(SUM(amount), 0) AS paid
+         FROM payments
+        WHERE invoice_id = ? AND reversed_at IS NULL`,
+      [invoiceId]
+    );
+    const amountPaid = Number(paidRow?.paid || 0);
+    const balance = Math.round((invoice.totalAmount - amountPaid) * 100) / 100;
+
+    let status: InvoiceStatus = 'Partial';
+    if (balance <= 0.01) status = 'Paid';
+    else if (amountPaid === 0) status = 'Unpaid';
+
+    this.db.executeUpdate(
+      `UPDATE invoices SET amount_paid = ?, balance = ?, status = ?, updated_at = ? WHERE id = ?`,
+      [amountPaid, balance, status, new Date().toISOString(), invoiceId]
+    );
+  }
+
+  /**
+   * Edit an invoice that has not been paid yet: the items, the tax rate, the discount or the
+   * due date. Once money has been recorded the invoice is a financial record, so it has to be
+   * corrected by reversing the payment first rather than by editing under it.
+   */
+  updateInvoice(invoiceId: string, input: InvoiceUpdateInput, userId: string): Invoice {
+    const invoice = this.getInvoice(invoiceId);
+    if (!invoice) {
+      throw new Error('الفاتورة مش موجودة');
+    }
+    if (invoice.status === 'Cancelled') {
+      throw new Error('الفاتورة ملغية، مينفعش تتعدل');
+    }
+    if (invoice.amountPaid > 0) {
+      throw new Error('الفاتورة عليها دفعات. اعكس الدفعات الأول وبعدين عدّلها.');
+    }
+
+    const items = input.items ?? invoice.items.map((item) => ({
+      id: item.id,
+      description: item.description,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+    }));
+
+    if (items.length === 0) {
+      throw new Error('الفاتورة لازم يكون فيها بند واحد على الأقل');
+    }
+    for (const item of items) {
+      if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
+        throw new Error('الكمية لازم تكون أكبر من صفر');
+      }
+      if (!Number.isFinite(item.unitPrice) || item.unitPrice < 0) {
+        throw new Error('السعر مش صحيح');
+      }
+      if (!item.description || item.description.trim() === '') {
+        throw new Error('وصف البند مطلوب');
+      }
+    }
+
+    const taxRate = input.taxRate ?? invoice.taxRate;
+    if (taxRate < 0 || taxRate > 1) {
+      throw new Error('نسبة الضريبة لازم تكون بين 0 و 100');
+    }
+    const discountAmount = input.discountAmount ?? invoice.discountAmount;
+    if (discountAmount < 0) {
+      throw new Error('الخصم مش صحيح');
+    }
+
+    const before = {
+      subtotal: invoice.subtotal,
+      taxRate: invoice.taxRate,
+      discountAmount: invoice.discountAmount,
+      totalAmount: invoice.totalAmount,
+      items: invoice.items.map((item) => ({
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+      })),
+    };
+
+    const subtotal = Math.round(items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0) * 100) / 100;
+    const taxAmount = Math.round(subtotal * taxRate * 100) / 100;
+    const totalAmount = Math.round((subtotal + taxAmount - discountAmount) * 100) / 100;
+    if (totalAmount < 0) {
+      throw new Error('الخصم أكبر من إجمالي الفاتورة');
+    }
+    const balance = Math.round((totalAmount - invoice.amountPaid) * 100) / 100;
+    const status: InvoiceStatus = balance <= 0.01 ? 'Paid' : invoice.amountPaid === 0 ? 'Unpaid' : 'Partial';
+
+    const now = new Date().toISOString();
+    this.db.executeTransaction(() => {
+      const keepIds = new Set(items.map((item) => item.id));
+      for (const existing of invoice.items) {
+        if (!keepIds.has(existing.id)) {
+          this.db.executeUpdate('DELETE FROM invoice_items WHERE id = ?', [existing.id]);
+        }
+      }
+      for (const item of items) {
+        const totalPrice = Math.round(item.quantity * item.unitPrice * 100) / 100;
+        this.db.executeUpdate(
+          `UPDATE invoice_items SET description = ?, quantity = ?, unit_price = ?, total_price = ? WHERE id = ?`,
+          [item.description.trim(), item.quantity, item.unitPrice, totalPrice, item.id]
+        );
+      }
+      this.db.executeUpdate(
+        `UPDATE invoices
+            SET subtotal = ?, tax_rate = ?, tax_amount = ?, discount_amount = ?,
+                total_amount = ?, balance = ?, status = ?, due_date = ?, updated_at = ?
+          WHERE id = ?`,
+        [
+          subtotal,
+          taxRate,
+          taxAmount,
+          discountAmount,
+          totalAmount,
+          balance,
+          status,
+          input.dueDate === undefined ? (invoice.dueDate ? invoice.dueDate.toISOString() : null) : input.dueDate,
+          now,
+          invoiceId,
+        ]
+      );
+    });
+
+    this.writeAudit(
+      'invoice',
+      invoiceId,
+      'invoice_updated',
+      {
+        before,
+        after: {
+          subtotal,
+          taxRate,
+          discountAmount,
+          totalAmount,
+          items: items.map((item) => ({
+            description: item.description,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+          })),
+        },
+      },
+      userId
+    );
+
+    const updated = this.getInvoice(invoiceId);
+    if (!updated) {
+      throw new Error('تعذر قراءة الفاتورة بعد التعديل');
+    }
+    logger.info('Invoice updated', { invoiceId, userId });
+    return updated;
+  }
+
+  /**
+   * Cancel an invoice. Only an invoice with no money on it can be cancelled: if a payment was
+   * taken, it has to be reversed first, so the money trail stays correct.
+   */
+  cancelInvoice(invoiceId: string, reason: string, userId: string): Invoice {
+    if (!reason || reason.trim() === '') {
+      throw new Error('سبب الإلغاء مطلوب');
+    }
+    const invoice = this.getInvoice(invoiceId);
+    if (!invoice) {
+      throw new Error('الفاتورة مش موجودة');
+    }
+    if (invoice.status === 'Cancelled') {
+      throw new Error('الفاتورة ملغية بالفعل');
+    }
+    if (invoice.amountPaid > 0) {
+      throw new Error('الفاتورة عليها دفعات. اعكس الدفعات الأول وبعدين الغيها.');
+    }
+
+    const now = new Date().toISOString();
+    this.db.executeUpdate(
+      `UPDATE invoices
+          SET status = 'Cancelled', cancel_reason = ?, cancelled_at = ?, cancelled_by = ?,
+              balance = 0, updated_at = ?
+        WHERE id = ?`,
+      [reason.trim(), now, userId, now, invoiceId]
+    );
+
+    this.writeAudit(
+      'invoice',
+      invoiceId,
+      'invoice_cancelled',
+      { reason: reason.trim(), totalAmount: invoice.totalAmount, status: invoice.status },
+      userId
+    );
+
+    const updated = this.getInvoice(invoiceId);
+    if (!updated) {
+      throw new Error('تعذر قراءة الفاتورة بعد الإلغاء');
+    }
+    logger.info('Invoice cancelled', { invoiceId, userId });
+    return updated;
+  }
+
+  /**
+   * Take back a payment that was recorded by mistake.
+   *
+   * The payment row stays where it is and is marked reversed, so the history shows both the
+   * mistake and the correction. The invoice's paid amount and status are rebuilt from the
+   * payments that still count.
+   */
+  reversePayment(invoiceId: string, paymentId: string, reason: string, userId: string): Invoice {
+    if (!reason || reason.trim() === '') {
+      throw new Error('سبب عكس الدفعة مطلوب');
+    }
+    const invoice = this.getInvoice(invoiceId);
+    if (!invoice) {
+      throw new Error('الفاتورة مش موجودة');
+    }
+
+    const payment = this.db.executeQueryOne<any>(
+      'SELECT * FROM payments WHERE id = ? AND invoice_id = ?',
+      [paymentId, invoiceId]
+    );
+    if (!payment) {
+      throw new Error('الدفعة مش موجودة');
+    }
+    if (payment.reversed_at) {
+      throw new Error('الدفعة معكوسة بالفعل');
+    }
+
+    const now = new Date().toISOString();
+    this.db.executeTransaction(() => {
+      this.db.executeUpdate(
+        'UPDATE payments SET reversed_at = ?, reversed_by = ?, reverse_reason = ? WHERE id = ?',
+        [now, userId, reason.trim(), paymentId]
+      );
+      this.recalculateInvoice(invoiceId);
+    });
+
+    this.writeAudit(
+      'invoice',
+      invoiceId,
+      'payment_reversed',
+      { paymentId, amount: payment.amount, method: payment.method, reason: reason.trim() },
+      userId
+    );
+
+    const updated = this.getInvoice(invoiceId);
+    if (!updated) {
+      throw new Error('تعذر قراءة الفاتورة بعد عكس الدفعة');
+    }
+    logger.info('Payment reversed', { invoiceId, paymentId, userId });
+    return updated;
+  }
+
+  /** The change history of one invoice: what happened, who did it and when. */
+  getAuditTrail(entityType: string, entityId: string): AuditEntry[] {
+    const rows = this.db.executeQuery<any>(
+      `SELECT a.*, u.first_name AS user_first, u.last_name AS user_last
+         FROM audit_log a
+         LEFT JOIN users u ON u.id = a.user_id
+        WHERE a.entity_type = ? AND a.entity_id = ?
+        ORDER BY a.created_at DESC`,
+      [entityType, entityId]
+    );
+
+    return rows.map((row: any) => ({
+      id: row.id,
+      action: row.action,
+      details: (() => {
+        try {
+          return row.details ? JSON.parse(row.details) : {};
+        } catch {
+          return {};
+        }
+      })(),
+      userId: row.user_id || null,
+      userName: row.user_first ? `${row.user_first} ${row.user_last || ''}`.trim() : null,
+      createdAt: new Date(row.created_at),
+    }));
+  }
+
   /** Path to the bundled Arabic-capable font, or null when it is not on disk. */
   private resolveArabicFont(): string | null {
     const fileName = 'NotoNaskhArabic-Regular.ttf';
@@ -588,6 +906,9 @@ export class BillingService {
       paymentDate: new Date(row.payment_date),
       recordedBy: row.recorded_by,
       createdAt: new Date(row.created_at),
+      reversedAt: row.reversed_at ? new Date(row.reversed_at) : undefined,
+      reversedBy: row.reversed_by || undefined,
+      reverseReason: row.reverse_reason || undefined,
     }));
 
     return {
@@ -607,6 +928,10 @@ export class BillingService {
       createdBy: invoiceRow.created_by,
       createdAt: new Date(invoiceRow.created_at),
       updatedAt: new Date(invoiceRow.updated_at),
+      payments,
+      cancelReason: invoiceRow.cancel_reason || undefined,
+      cancelledAt: invoiceRow.cancelled_at ? new Date(invoiceRow.cancelled_at) : undefined,
+      cancelledBy: invoiceRow.cancelled_by || undefined,
     };
   }
 }

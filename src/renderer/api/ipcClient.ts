@@ -366,6 +366,22 @@ export class IpcClient {
     return this.invoke('billing:applyDiscount', invoiceId, discountData, userId);
   }
 
+  async updateInvoice(invoiceId: string, input: any, userId: string) {
+    return this.invoke('billing:updateInvoice', invoiceId, input, userId);
+  }
+
+  async cancelInvoice(invoiceId: string, reason: string, userId: string) {
+    return this.invoke('billing:cancelInvoice', invoiceId, reason, userId);
+  }
+
+  async reversePayment(invoiceId: string, paymentId: string, reason: string, userId: string) {
+    return this.invoke('billing:reversePayment', invoiceId, paymentId, reason, userId);
+  }
+
+  async getInvoiceAudit(invoiceId: string) {
+    return this.invoke('billing:auditTrail', 'invoice', invoiceId);
+  }
+
   async generateInvoicePDF(invoiceId: string) {
     return this.invoke('billing:generatePDF', invoiceId);
   }

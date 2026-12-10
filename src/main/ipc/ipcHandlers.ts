@@ -496,6 +496,45 @@ export function setupIpcHandlers(
     }
   });
 
+  ipcMain.handle('billing:updateInvoice', async (event, invoiceId: string, input: any, userId: string) => {
+    try {
+      const invoice = billingService.updateInvoice(invoiceId, input, userId);
+      return { success: true, data: invoice };
+    } catch (error) {
+      logger.error('Update invoice failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('billing:cancelInvoice', async (event, invoiceId: string, reason: string, userId: string) => {
+    try {
+      const invoice = billingService.cancelInvoice(invoiceId, reason, userId);
+      return { success: true, data: invoice };
+    } catch (error) {
+      logger.error('Cancel invoice failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('billing:reversePayment', async (event, invoiceId: string, paymentId: string, reason: string, userId: string) => {
+    try {
+      const invoice = billingService.reversePayment(invoiceId, paymentId, reason, userId);
+      return { success: true, data: invoice };
+    } catch (error) {
+      logger.error('Reverse payment failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('billing:auditTrail', async (event, entityType: string, entityId: string) => {
+    try {
+      return { success: true, data: billingService.getAuditTrail(entityType, entityId) };
+    } catch (error) {
+      logger.error('Read audit trail failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
   ipcMain.handle('billing:applyDiscount', async (event, invoiceId: string, discountData: any, userId: string) => {
     try {
       const user = authService.getUserById(userId);

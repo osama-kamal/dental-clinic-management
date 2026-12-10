@@ -591,6 +591,35 @@ export class DatabaseManager {
           );
         },
       },
+      {
+        version: 8,
+        up: (db: SqlJsDatabase) => {
+          // Corrections have to be visible. A cancelled invoice keeps its reason and who
+          // cancelled it, a reversed payment keeps why it was taken back, and both leave a row
+          // in the audit log, so a changed invoice can always be explained afterwards.
+          db.run(`
+            ALTER TABLE invoices ADD COLUMN cancel_reason TEXT;
+            ALTER TABLE invoices ADD COLUMN cancelled_at TEXT;
+            ALTER TABLE invoices ADD COLUMN cancelled_by TEXT;
+            ALTER TABLE payments ADD COLUMN reversed_at TEXT;
+            ALTER TABLE payments ADD COLUMN reversed_by TEXT;
+            ALTER TABLE payments ADD COLUMN reverse_reason TEXT;
+
+            CREATE TABLE IF NOT EXISTS audit_log (
+              id TEXT PRIMARY KEY,
+              entity_type TEXT NOT NULL,
+              entity_id TEXT NOT NULL,
+              action TEXT NOT NULL,
+              details TEXT,
+              user_id TEXT,
+              created_at TEXT NOT NULL,
+              FOREIGN KEY (user_id) REFERENCES users(id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id);
+            CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);
+          `);
+        },
+      },
     ];
   }
 

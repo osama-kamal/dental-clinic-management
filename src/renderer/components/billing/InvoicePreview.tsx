@@ -21,9 +21,13 @@ import {
   CircularProgress,
   Alert,
   Grid,
+  TextField,
 } from '@mui/material';
-import { PictureAsPdf, Close, Print } from '@mui/icons-material';
+import { PictureAsPdf, Close, Print, Edit, Block, Undo, History } from '@mui/icons-material';
+import { useAuth } from '../../context/AuthContext';
+import { InvoiceEditDialog } from './InvoiceEditDialog';
 import { ipcClient } from '../../api/ipcClient';
+import { G } from '../../theme/green';
 
 interface InvoiceItem {
   description: string;
@@ -38,6 +42,8 @@ interface Payment {
   paymentMethod: string;
   paymentDate: string;
   reference?: string;
+  reversedAt?: string;
+  reverseReason?: string;
 }
 
 interface Invoice {
@@ -55,8 +61,11 @@ interface Invoice {
   discountPercentage?: number;
   discountAmount?: number;
   total: number;
+  amountPaid: number;
   balance: number;
-  status: 'Unpaid' | 'Partially Paid' | 'Paid';
+  status: 'Unpaid' | 'Partially Paid' | 'Paid' | 'Cancelled';
+  cancelReason?: string;
+  cancelledAt?: string;
   notes?: string;
   payments?: Payment[];
 }
@@ -113,6 +122,49 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
     }
   };
 
+  const { user } = useAuth();
+  const [editOpen, setEditOpen] = useState(false);
+  const [reasonOpen, setReasonOpen] = useState<{ kind: 'cancel' | 'reverse'; paymentId?: string } | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [audit, setAudit] = useState<any[]>([]);
+
+  const loadAudit = async () => {
+    if (!invoiceId) return;
+    const res = await ipcClient.getInvoiceAudit(invoiceId);
+    if (res.success && Array.isArray(res.data)) setAudit(res.data);
+  };
+
+  useEffect(() => {
+    if (open && invoiceId) void loadAudit();
+  }, [open, invoiceId, invoice?.status, invoice?.amountPaid]);
+
+  const submitReason = async () => {
+    if (!invoice || !user || !reasonOpen) return;
+    if (reason.trim() === '') {
+      setError('السبب مطلوب');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const res =
+        reasonOpen.kind === 'cancel'
+          ? await ipcClient.cancelInvoice(invoice.id, reason.trim(), user.id)
+          : await ipcClient.reversePayment(invoice.id, reasonOpen.paymentId as string, reason.trim(), user.id);
+      if (!res.success) {
+        setError(res.error || 'تعذر تنفيذ العملية');
+        return;
+      }
+      setReasonOpen(null);
+      setReason('');
+      await loadInvoice();
+      await loadAudit();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleExportPDF = async () => {
     if (!invoiceId) return;
 
@@ -166,6 +218,13 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
 
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+        {invoice.status === 'Cancelled' && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            الفاتورة ملغية{invoice.cancelReason ? `: ${invoice.cancelReason}` : ''}
+            {invoice.cancelledAt ? ` (${formatArabicDate(invoice.cancelledAt)})` : ''}
+          </Alert>
+        )}
 
         <Paper sx={{ p: 4 }} id="invoice-content">
           {/* Header */}
@@ -288,11 +347,40 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
                     المدفوعات:
                   </Typography>
                   {invoice.payments.map((payment) => (
-                    <Box key={payment.id} sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                      <Typography variant="body2" color="text.secondary">
-                        {new Date(payment.paymentDate).toLocaleDateString()} - {payment.paymentMethod}
+                    <Box
+                      key={payment.id}
+                      sx={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        mb: 0.5,
+                        opacity: payment.reversedAt ? 0.55 : 1,
+                      }}
+                    >
+                      <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        sx={{ textDecoration: payment.reversedAt ? 'line-through' : 'none' }}
+                      >
+                        {formatArabicDate(payment.paymentDate)} - {payment.paymentMethod}
+                        {payment.reversedAt ? ' (معكوسة)' : ''}
                       </Typography>
-                      <Typography variant="body2">-{money(payment.amount)}</Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Typography variant="body2">-{money(payment.amount)}</Typography>
+                        {!payment.reversedAt && invoice.status !== 'Cancelled' && (
+                          <Button
+                            size="small"
+                            startIcon={<Undo fontSize="small" />}
+                            onClick={() => {
+                              setReason('');
+                              setReasonOpen({ kind: 'reverse', paymentId: payment.id });
+                            }}
+                            sx={{ color: G.textSecondary }}
+                          >
+                            عكس
+                          </Button>
+                        )}
+                      </Box>
                     </Box>
                   ))}
                   <Divider sx={{ my: 1 }} />
@@ -326,10 +414,41 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
             </Typography>
           </Box>
         </Paper>
+
+        {audit.length > 0 && (
+          <Box sx={{ mt: 2 }}>
+            <Typography sx={{ fontSize: 13, fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <History fontSize="small" /> سجل التعديلات
+            </Typography>
+            {audit.map((entry) => (
+              <Typography key={entry.id} sx={{ fontSize: 12, color: G.textSecondary, mb: 0.5 }}>
+                {formatArabicDate(entry.createdAt)} - {auditLabel(entry)}
+                {entry.userName ? ` - ${entry.userName}` : ''}
+              </Typography>
+            ))}
+          </Box>
+        )}
       </DialogContent>
 
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose}>إغلاق</Button>
+        {invoice.status !== 'Cancelled' && invoice.amountPaid === 0 && (
+          <Button startIcon={<Edit />} onClick={() => setEditOpen(true)}>
+            تعديل
+          </Button>
+        )}
+        {invoice.status !== 'Cancelled' && invoice.amountPaid === 0 && (
+          <Button
+            startIcon={<Block />}
+            onClick={() => {
+              setReason('');
+              setReasonOpen({ kind: 'cancel' });
+            }}
+            sx={{ color: 'error.main' }}
+          >
+            إلغاء الفاتورة
+          </Button>
+        )}
         <Button
           variant="outlined"
           startIcon={<Print />}
@@ -346,6 +465,65 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
           {exporting ? 'Exporting...' : 'تصدير PDF'}
         </Button>
       </DialogActions>
+
+      <Dialog open={!!reasonOpen} onClose={() => setReasonOpen(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>
+          {reasonOpen?.kind === 'cancel' ? 'إلغاء الفاتورة' : 'عكس الدفعة'}
+        </DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: 12.5, color: G.textSecondary, mb: 1.5 }}>
+            {reasonOpen?.kind === 'cancel'
+              ? 'الفاتورة هتفضل في السجل بحالتها "ملغية" مع سبب الإلغاء.'
+              : 'الدفعة هتفضل في السجل ومش هتتحسب في المدفوع.'}
+          </Typography>
+          <TextField
+            fullWidth
+            autoFocus
+            label="السبب"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            multiline
+            minRows={2}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setReasonOpen(null)}>إلغاء</Button>
+          <Button variant="contained" disabled={busy} onClick={submitReason} sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}>
+            {busy ? 'بيتنفذ...' : 'تأكيد'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {editOpen && (
+        <InvoiceEditDialog
+          open={editOpen}
+          invoice={invoice}
+          userId={user?.id || ''}
+          onClose={async (changed) => {
+            setEditOpen(false);
+            if (changed) {
+              await loadInvoice();
+              await loadAudit();
+            }
+          }}
+        />
+      )}
     </Dialog>
   );
 };
+
+/** What each audit action means, in the words a person reading the invoice would use. */
+function auditLabel(entry: any): string {
+  switch (entry.action) {
+    case 'invoice_updated':
+      return 'تم تعديل الفاتورة';
+    case 'invoice_cancelled':
+      return `تم إلغاء الفاتورة${entry.details?.reason ? `: ${entry.details.reason}` : ''}`;
+    case 'payment_reversed':
+      return `تم عكس دفعة بقيمة ${entry.details?.amount ?? ''}${
+        entry.details?.reason ? `: ${entry.details.reason}` : ''
+      }`;
+    default:
+      return entry.action;
+  }
+}

@@ -26,6 +26,7 @@ import {
 } from '@mui/material';
 import { Add, Visibility, Payment, PictureAsPdf, FilterList } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
+import { formatArabicDate } from '../../utils/format';
 
 interface Invoice {
   id: string;
@@ -50,6 +51,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
   onRecordPayment,
 }) => {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [currency, setCurrency] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [page, setPage] = useState(0);
@@ -65,6 +67,12 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
   useEffect(() => {
     loadInvoices();
   }, [filters]);
+
+  useEffect(() => {
+    ipcClient.getClinicSettings().then((res) => {
+      if (res.success && res.data) setCurrency((res.data as any).currencySymbol || '');
+    });
+  }, []);
 
   const loadInvoices = async () => {
     setLoading(true);
@@ -96,6 +104,8 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       setError('تعذر الاتصال');
     }
   };
+
+  const money = (value: number) => `${Number(value || 0).toFixed(2)} ${currency}`.trim();
 
   const getStatusColor = (status: Invoice['status']) => {
     switch (status) {
@@ -157,11 +167,11 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
             </Grid>
             <Grid item xs={12} sm={6} md={3}>
               <FormControl fullWidth size="small">
-                <InputLabel>Status</InputLabel>
+                <InputLabel>الحالة</InputLabel>
                 <Select
                   value={filters.status}
                   onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-                  label="Status"
+                  label="الحالة"
                 >
                   <MenuItem value="">All</MenuItem>
                   <MenuItem value="Paid">Paid</MenuItem>
@@ -198,7 +208,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                   <TableCell>المريض</TableCell>
                   <TableCell align="right">الإجمالي</TableCell>
                   <TableCell align="right">المتبقي</TableCell>
-                  <TableCell>Status</TableCell>
+                  <TableCell>الحالة</TableCell>
                   <TableCell align="right">إجراءات</TableCell>
                 </TableRow>
               </TableHead>
@@ -208,10 +218,10 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                   .map((invoice) => (
                     <TableRow key={invoice.id} hover>
                       <TableCell>{invoice.invoiceNumber}</TableCell>
-                      <TableCell>{new Date(invoice.invoiceDate).toLocaleDateString()}</TableCell>
+                      <TableCell>{formatArabicDate(invoice.invoiceDate)}</TableCell>
                       <TableCell>{invoice.patientName}</TableCell>
-                      <TableCell align="right">${invoice.total.toFixed(2)}</TableCell>
-                      <TableCell align="right">${invoice.balance.toFixed(2)}</TableCell>
+                      <TableCell align="right">{money(invoice.total)}</TableCell>
+                      <TableCell align="right">{money(invoice.balance)}</TableCell>
                       <TableCell>
                         <Chip label={invoiceStatusLabel(invoice.status)} color={getStatusColor(invoice.status)} size="small" />
                       </TableCell>

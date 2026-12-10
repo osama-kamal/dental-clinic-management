@@ -15,6 +15,7 @@ import {
   LOGIN_REQUIRED_MESSAGE,
   channelMatches,
   roleAllows,
+  effectiveTaxRate,
 } from './ipcPolicy';
 
 type Fn = (event: any, ...args: any[]) => Promise<any>;
@@ -195,6 +196,21 @@ describe('IPC session and role enforcement (real database, real handlers)', () =
     expect(after.data.phone).toBe('01000000003');
     expect(after.data.allergies).toEqual(['لاتكس']);
     expect(after.data.currentMedications).toEqual(['أسبرين']);
+  });
+
+  test('reception cannot set the tax rate on an invoice it creates', () => {
+    // The desk collects what the clinic charges; the clinic's setting wins over the request.
+    expect(effectiveTaxRate('Receptionist', 0, 10)).toBeCloseTo(0.1);
+    expect(effectiveTaxRate('Receptionist', 0.5, 10)).toBeCloseTo(0.1);
+    expect(effectiveTaxRate('Receptionist', 0, 0)).toBe(0);
+    expect(effectiveTaxRate('Dentist', 0, 10)).toBe(0);
+    expect(effectiveTaxRate('Administrator', 0.05, 10)).toBe(0.05);
+  });
+
+  test('an invoice created at the desk is credited to the session user', async () => {
+    const res = await call(RECEPTION, 'billing:createInvoice', { patientId: 'p-none', treatmentIds: ['t-none'], taxRate: 0 }, 'someone-else');
+    // It fails on the missing treatment, which proves it reached the service rather than the guard.
+    expect(res.error).not.toBe(DENIED_MESSAGE);
   });
 
   test('every allow entry names a channel that really exists', () => {

@@ -127,6 +127,19 @@ export function roleAllows(role: string, channel: string): boolean {
 }
 
 /**
+ * The tax rate an invoice is created with. The front desk collects what the clinic charges, so it
+ * does not set the rate on a new invoice; the clinic's own setting is used instead. Other roles
+ * keep the rate they pass.
+ */
+export function effectiveTaxRate(role: string, requested: number, clinicRatePercent: number): number {
+  if (role === 'Receptionist') {
+    const percent = Number(clinicRatePercent);
+    return Number.isFinite(percent) ? percent / 100 : 0;
+  }
+  return requested;
+}
+
+/**
  * Clinical fields on a patient record. Reception takes the minimum intake (name, address, date of
  * birth, reason for the visit) and collects payment, so it neither reads nor writes these.
  * Whether the front desk should see allergies at intake is still an open question with the clinic;
@@ -249,6 +262,9 @@ export class IpcGuard {
       case 'billing:recordPayment':
         a[2] = user.id;
         break;
+      case 'billing:createInvoice':
+        a[1] = user.id;
+        break;
       case 'appointments:create':
         // The desk books for the patient; who booked is the session's user, not a renderer value.
         a[1] = user.id;
@@ -272,6 +288,8 @@ export function createGuardedIpc<T extends { handle: (channel: string, fn: Handl
       const senderId: number = event?.sender?.id ?? -1;
       const verdict = guard.check(senderId, channel);
       if (!verdict.allowed) return { success: false, error: verdict.error };
+      // Handlers that need to know who is calling (without trusting the renderer) read this.
+      if (verdict.user) (event as any).actingRole = verdict.user.role;
       let callArgs = args;
       if (verdict.user) {
         const fixed = guard.fixActor(channel, args, verdict.user);

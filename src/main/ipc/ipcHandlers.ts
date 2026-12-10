@@ -9,7 +9,7 @@ import { TreatmentService } from '../services/TreatmentService';
 import { DiagnosisService } from '../services/DiagnosisService';
 import { ClinicSettingsService } from '../services/ClinicSettingsService';
 import { BillingService } from '../services/BillingService';
-import { createGuardedIpc, IpcGuard } from '../security/ipcPolicy';
+import { createGuardedIpc, effectiveTaxRate, IpcGuard } from '../security/ipcPolicy';
 import { InventoryService } from '../services/InventoryService';
 import { ReportService } from '../services/ReportService';
 import { ClinicalNotesService } from '../services/ClinicalNotesService';
@@ -651,7 +651,12 @@ export function setupIpcHandlers(
   // ==================== Billing Handlers ====================
   ipcMain.handle('billing:createInvoice', async (event, invoiceData: any, createdBy: string) => {
     try {
-      const invoice = billingService.createInvoice(invoiceData, createdBy);
+      // Reception collects what the clinic charges; the clinic's own rate wins over the request.
+      const payload = {
+        ...invoiceData,
+        taxRate: effectiveTaxRate((event as any)?.actingRole, invoiceData?.taxRate, clinicSettingsService.getSettings().taxRate),
+      };
+      const invoice = billingService.createInvoice(payload, createdBy);
       return { success: true, data: invoice };
     } catch (error) {
       logger.error('Create invoice failed', { error });

@@ -387,6 +387,34 @@ export class AuthService {
   /**
    * Get user by ID
    */
+  /** True until the first administrator exists: a fresh install has no accounts at all. */
+  needsSetup(): boolean {
+    const row = this.db.executeQueryOne<any>('SELECT COUNT(*) AS count FROM users');
+    return !row || Number(row.count) === 0;
+  }
+
+  /**
+   * First-run setup: creates the first Administrator with a password the owner chose. Works only
+   * while there are no users, so it can never be used to add an administrator later.
+   */
+  async setupFirstAdmin(input: {
+    username?: string;
+    password?: string;
+    firstName?: string;
+    lastName?: string;
+  }): Promise<ApiResponse<User>> {
+    if (!this.needsSetup()) {
+      return { success: false, error: 'تم إعداد النظام بالفعل' };
+    }
+    return this.createUser({
+      username: String(input.username || '').trim(),
+      password: String(input.password || ''),
+      firstName: String(input.firstName || '').trim(),
+      lastName: String(input.lastName || '').trim() || '-',
+      role: 'Administrator',
+    } as any);
+  }
+
   getUserById(userId: string): User | null {
     try {
       const userRow = this.db.executeQueryOne<any>(

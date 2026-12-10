@@ -101,6 +101,14 @@ export class IpcClient {
     return this.invoke('auth:login', username, password);
   }
 
+  async needsSetup() {
+    return this.invoke<boolean>('auth:needsSetup');
+  }
+
+  async setupAdmin(input: { username: string; password: string; firstName: string; lastName: string }) {
+    return this.invoke('auth:setupAdmin', input);
+  }
+
   async logout(sessionId: string) {
     return this.invoke('auth:logout', sessionId);
   }

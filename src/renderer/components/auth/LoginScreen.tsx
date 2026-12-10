@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Box, Button, TextField, Typography, Alert, CircularProgress, InputAdornment } from '@mui/material';
 import { Lock, Person } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
 import { G } from '../../theme/green';
+import { ipcClient } from '../../api/ipcClient';
 
 /** The clinic mark: same tooth glyph the shell uses, so sign-in already looks like the app. */
 const ToothMark: React.FC<{ size?: number }> = ({ size = 26 }) => (
@@ -19,6 +20,33 @@ export const LoginScreen: React.FC = () => {
   const [password, setPassword] = useState(demo?.password || '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // A fresh install has no accounts: the first screen creates the administrator.
+  const [setup, setSetup] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [confirm, setConfirm] = useState('');
+
+  useEffect(() => {
+    ipcClient.needsSetup().then((res) => {
+      if (res.success && res.data === true) setSetup(true);
+    }).catch(() => undefined);
+  }, []);
+
+  const handleSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (password.length < 8) return setError('كلمة السر لازم تكون ٨ حروف على الأقل');
+    if (password !== confirm) return setError('كلمتا السر غير متطابقتين');
+    setLoading(true);
+    try {
+      const [first, ...rest] = fullName.trim().split(/\s+/);
+      const res = await ipcClient.setupAdmin({ username, password, firstName: first || '', lastName: rest.join(' ') });
+      if (!res.success) return setError(res.error || 'تعذر الإعداد');
+      const result = await login(username, password);
+      if (!result.success) setError(result.error || 'تعذر تسجيل الدخول');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,7 +115,20 @@ export const LoginScreen: React.FC = () => {
           </Alert>
         )}
 
-        <form onSubmit={handleSubmit}>
+        {setup && (
+          <form onSubmit={handleSetup}>
+            <Typography sx={{ fontSize: 13.5, fontWeight: 700, mb: 1 }}>إعداد أول مرة: أنشئ حساب المدير</Typography>
+            <TextField fullWidth label="الاسم الكامل" value={fullName} onChange={(e) => setFullName(e.target.value)} margin="dense" required disabled={loading} />
+            <TextField fullWidth label="اسم المستخدم" value={username} onChange={(e) => setUsername(e.target.value)} margin="dense" required disabled={loading} />
+            <TextField fullWidth label="كلمة المرور (٨ حروف على الأقل)" type="password" value={password} onChange={(e) => setPassword(e.target.value)} margin="dense" required disabled={loading} />
+            <TextField fullWidth label="تأكيد كلمة المرور" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} margin="dense" required disabled={loading} />
+            <Button fullWidth type="submit" variant="contained" size="large" disabled={loading} sx={{ mt: 2, height: 44, bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}>
+              {loading ? <CircularProgress size={22} sx={{ color: '#fff' }} /> : 'إنشاء الحساب والدخول'}
+            </Button>
+          </form>
+        )}
+
+        {!setup && <form onSubmit={handleSubmit}>
           <TextField
             fullWidth
             label="اسم المستخدم"
@@ -139,7 +180,7 @@ export const LoginScreen: React.FC = () => {
           >
             {loading ? <CircularProgress size={22} sx={{ color: '#fff' }} /> : 'تسجيل الدخول'}
           </Button>
-        </form>
+        </form>}
 
         {(window as any).__DEMO__ && (
           <Box sx={{ mt: 2 }}>

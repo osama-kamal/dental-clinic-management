@@ -123,6 +123,8 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
   };
 
   const { user } = useAuth();
+  // Voiding an invoice or reversing a payment is Administrator-only (invoices:delete); the main process enforces it too.
+  const isAdmin = user?.role === 'Administrator';
   const [editOpen, setEditOpen] = useState(false);
   const [reasonOpen, setReasonOpen] = useState<{ kind: 'cancel' | 'reverse'; paymentId?: string } | null>(null);
   const [reason, setReason] = useState('');
@@ -367,7 +369,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
                       </Typography>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <Typography variant="body2">-{money(payment.amount)}</Typography>
-                        {!payment.reversedAt && invoice.status !== 'Cancelled' && (
+                        {isAdmin && !payment.reversedAt && invoice.status !== 'Cancelled' && (
                           <Button
                             size="small"
                             startIcon={<Undo fontSize="small" />}
@@ -432,7 +434,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
 
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose}>إغلاق</Button>
-        {invoice.status !== 'Cancelled' && invoice.amountPaid === 0 && (
+        {isAdmin && invoice.status !== 'Cancelled' && invoice.amountPaid === 0 && (
           <Button startIcon={<Edit />} onClick={() => setEditOpen(true)}>
             تعديل
           </Button>

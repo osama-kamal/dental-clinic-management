@@ -9,6 +9,7 @@ import { TreatmentService } from '../services/TreatmentService';
 import { DiagnosisService } from '../services/DiagnosisService';
 import { ClinicSettingsService } from '../services/ClinicSettingsService';
 import { BillingService } from '../services/BillingService';
+import { createGuardedIpc, IpcGuard } from '../security/ipcPolicy';
 import { InventoryService } from '../services/InventoryService';
 import { ReportService } from '../services/ReportService';
 import { ClinicalNotesService } from '../services/ClinicalNotesService';
@@ -37,7 +38,7 @@ function normalizePatientDates(data: any): any {
 }
 
 export function setupIpcHandlers(
-  ipcMain: IpcMain,
+  rawIpcMain: IpcMain,
   dbManager: DatabaseManager,
   backupService?: BackupService
 ): void {
@@ -45,6 +46,8 @@ export function setupIpcHandlers(
 
   // Initialize services
   const authService = new AuthService(dbManager);
+  // Every handler below is registered through the guard: session, role and actor are checked here.
+  const ipcMain = createGuardedIpc(rawIpcMain, new IpcGuard(authService));
   const patientService = new PatientService(dbManager);
   const appointmentService = new AppointmentService(dbManager);
   const treatmentService = new TreatmentService(dbManager);
@@ -79,6 +82,20 @@ export function setupIpcHandlers(
       return { success: true, data: result };
     } catch (error) {
       logger.error('Login failed', { error, username });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('auth:needsSetup', async () => {
+    return { success: true, data: authService.needsSetup() };
+  });
+
+  ipcMain.handle('auth:setupAdmin', async (event, input: any) => {
+    try {
+      const result = await authService.setupFirstAdmin(input || {});
+      return result.success ? { success: true, data: result.data } : { success: false, error: result.error };
+    } catch (error) {
+      logger.error('First-run setup failed', { error });
       return { success: false, error: String(error) };
     }
   });

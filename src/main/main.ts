@@ -166,20 +166,8 @@ async function initializeDatabase() {
       await dbManager.initialize();
     }
 
-    // Create default admin user if no users exist
-    const bcrypt = require('bcrypt');
-    const { randomUUID } = require('crypto');
-    const users = dbManager.executeQuery('SELECT COUNT(*) as count FROM users');
-    if (users[0].count === 0) {
-      const now = new Date().toISOString();
-      const passwordHash = await bcrypt.hash('admin123', 10);
-      dbManager.executeUpdate(
-        `INSERT INTO users (id, username, password_hash, first_name, last_name, role, is_active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-        [randomUUID(), 'admin', passwordHash, 'Admin', 'User', 'Administrator', now, now]
-      );
-      logger.info('Default admin user created');
-    }
+    // No default account: on a fresh install the first screen asks the owner to create the
+    // administrator with a password of their own (auth:setupAdmin).
 
     // Validate database integrity
     const isValid = dbManager.validateIntegrity();

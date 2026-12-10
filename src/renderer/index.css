@@ -151,3 +151,11 @@ code {
     color: #111;
   }
 }
+
+/* Child view: a primary chart has no slots for the teeth that only ever grow in
+   permanent (the 6-8s), so they are blanked. They keep their grid slot, because the
+   surface lays its rows out on a fixed 16-column grid: removing a cell would shift every
+   tooth after it out of its anatomical position. */
+.chart-surface .primary-hidden {
+  visibility: hidden !important;
+}

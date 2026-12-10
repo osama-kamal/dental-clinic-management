@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import {
   clearSelection,
+  formatToothLabel,
   getStatusChart,
   onStateChange,
   resetTooth,
@@ -11,6 +12,7 @@ import {
   setMissingClosedForSelection,
   setRestorationForSelection,
 } from 'react-advanced-odontogram';
+import { toothName, type Dentition } from './dentition';
 import { G } from '../../theme/green';
 
 /** The five surfaces of a tooth, in the notation dentists write on the chart. */
@@ -21,17 +23,6 @@ const SURFACES: Array<{ id: string; letter: string; label: string }> = [
   { id: 'buccal', letter: 'B', label: 'دهليزي' },
   { id: 'lingual', letter: 'L', label: 'لساني' },
 ];
-
-const POSITIONS = ['', 'قاطع مركزي', 'قاطع جانبي', 'ناب', 'ضاحك أول', 'ضاحك ثانٍ', 'ضرس أول', 'ضرس ثانٍ', 'ضرس العقل'];
-
-/** Arabic name of an FDI tooth: position + jaw + side. */
-export function toothName(fdi: number): string {
-  const quadrant = Math.floor(fdi / 10);
-  const position = POSITIONS[fdi % 10] || '';
-  const jaw = quadrant === 1 || quadrant === 2 ? 'علوي' : 'سفلي';
-  const side = quadrant === 1 || quadrant === 4 ? 'أيمن' : 'أيسر';
-  return `${position} ${jaw} ${side}`.trim();
-}
 
 interface ToothState {
   caries: string[];
@@ -101,6 +92,8 @@ const Chip: React.FC<{
 
 interface ToothEditorProps {
   tooth: number;
+  /** Permanent teeth are drawn in the same slots as the primary ones they replace. */
+  dentition?: Dentition;
   /** Opens the "record a treatment for this tooth" dialog in the chart card. */
   onCreateTreatment?: (tooth: number) => void;
 }
@@ -112,7 +105,10 @@ interface ToothEditorProps {
  * the arch behind it repaints as the dentist clicks; there is no deferred apply step and
  * therefore no cancel that could undo a click. "تم" just closes the editor.
  */
-export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth, onCreateTreatment }) => {
+export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth, dentition = 'permanent', onCreateTreatment }) => {
+  // Primary teeth are charted in their predecessor's slot but numbered 51-85, so the badge
+  // and the name use the number the chart itself shows.
+  const shown = formatToothLabel(tooth);
   const [state, setState] = useState<ToothState>(() => readTooth(tooth));
 
   const refresh = useCallback(() => setState(readTooth(tooth)), [tooth]);
@@ -162,12 +158,12 @@ export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth, onCreateTreatme
             flex: '0 0 auto',
           }}
         >
-          {tooth}
+          {shown}
         </Box>
         <Box>
-          <Typography sx={{ fontSize: 12.5, fontWeight: 700, lineHeight: 1.35 }}>{toothName(tooth)}</Typography>
+          <Typography sx={{ fontSize: 12.5, fontWeight: 700, lineHeight: 1.35 }}>{toothName(Number(shown), dentition)}</Typography>
           <Typography sx={{ fontSize: 11, color: G.textSecondary }}>
-            سن دائم · {isHealthy ? 'بدون ترميم' : 'عليه تعديلات'}
+            {dentition === 'primary' ? 'سن لبني' : 'سن دائم'} · {isHealthy ? 'بدون ترميم' : 'عليه تعديلات'}
           </Typography>
         </Box>
       </Box>

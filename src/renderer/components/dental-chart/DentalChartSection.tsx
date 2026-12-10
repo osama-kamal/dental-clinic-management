@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Box,
@@ -17,6 +17,7 @@ import { Save, Lock, CheckCircle, MedicalServices } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { useAuth } from '../../context/AuthContext';
 import { DentalChartPanel } from './DentalChartPanel';
+import { DENTITIONS, displayedTooth, readChart, type ChartBundle, type Dentition } from './dentition';
 import { G } from '../../theme/green';
 
 interface DentalChartSectionProps {
@@ -58,6 +59,12 @@ const LEGEND: Array<{ label: string; color: string }> = [
 /**
  * "Dental chart" tab of the patient screen: loads the saved chart, lets dentists edit it,
  * and saves it with an explicit Save button. Receptionists get a read-only chart.
+ *
+ * A patient has two charts, one per dentition, and the header toggle switches between
+ * them: an adult's 32 permanent teeth, a child's 20 primary ones. Both stay in memory
+ * while the screen is open, so switching never drops unsaved charting and one Save keeps
+ * them together. Nothing is chosen by age: a patient with no chart yet opens on the adult
+ * chart and the dentist picks the dentition with the toggle.
  */
 export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
   patientId,
@@ -70,9 +77,12 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
   // table, which the renderer never consults, so it read as false for every dentist.)
   const canEdit = hasPermission('treatments:write');
   const [loading, setLoading] = useState(true);
-  const [saved, setSaved] = useState<any | null>(null);
+  const [dentition, setDentition] = useState<Dentition>('permanent');
+  /** What is in the database. */
+  const [stored, setStored] = useState<ChartBundle>(() => readChart(null));
+  /** What is on screen, per dentition. Only a real edit replaces a dentition's payload. */
+  const [draft, setDraft] = useState<Record<Dentition, any | null>>({ permanent: null, primary: null });
   const [revision, setRevision] = useState(0);
-  const [pending, setPending] = useState<any | null>(null);
   const [saving, setSaving] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -90,7 +100,10 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
     ipcClient.getDentalChart(patientId).then((res) => {
       if (cancelled) return;
       if (res.success && res.data) {
-        setSaved(res.data.chart);
+        const bundle = readChart(res.data.chart);
+        setStored(bundle);
+        setDraft({ ...bundle.charts });
+        setDentition(bundle.dentition);
         setRevision(res.data.revision);
       } else if (!res.success) {
         setMessage({ type: 'error', text: res.error || 'تعذر تحميل مخطط الأسنان' });
@@ -101,6 +114,24 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
       cancelled = true;
     };
   }, [patientId]);
+
+  /** Dentitions whose on-screen chart differs from the saved one. */
+  const changed = useMemo(
+    () =>
+      DENTITIONS.map((option) => option.id).filter(
+        (id) => JSON.stringify(draft[id] ?? null) !== JSON.stringify(stored.charts[id] ?? null)
+      ),
+    [draft, stored]
+  );
+
+  /** The record a Save would write, or null when there is nothing to save. */
+  const pending: ChartBundle | null = useMemo(
+    () =>
+      changed.length === 0
+        ? null
+        : { version: 2, dentition, charts: { permanent: draft.permanent, primary: draft.primary } },
+    [changed.length, dentition, draft]
+  );
 
   // Let the patient screen know there are unsaved edits, and clear the flag on the way out.
   useEffect(() => {
@@ -120,7 +151,7 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
     return () => window.removeEventListener('beforeunload', handler);
   }, [pending]);
 
-  /** Saves the pending chart. Returns true when there is nothing left unsaved. */
+  /** Saves the pending charts. Returns true when there is nothing left unsaved. */
   const saveNow = useCallback(async (): Promise<boolean> => {
     if (!pending) return true;
     if (!user) return false;
@@ -128,9 +159,10 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
     const res = await ipcClient.saveDentalChart(patientId, pending, revision, user.id);
     setSaving(false);
     if (res.success && res.data) {
+      const saved = readChart(res.data.chart);
       setRevision(res.data.revision);
-      setSaved(res.data.chart);
-      setPending(null);
+      setStored(saved);
+      setDraft({ ...saved.charts });
       setLastSavedAt(
         new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
       );
@@ -145,9 +177,12 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
     if (saveRef) saveRef.current = saveNow;
   }, [saveRef, saveNow]);
 
+  /** The chart currently on screen for the dentition being viewed. */
+  const shownChart = draft[dentition] ?? stored.charts[dentition];
+
   const openTreatmentDialog = (tooth: number) => {
     setTreatmentTooth(tooth);
-    setTreatmentType(suggestTreatment(pending || saved, tooth));
+    setTreatmentType(suggestTreatment(shownChart, tooth));
     setTreatmentCost('');
     setTreatmentNotes('');
     setTreatmentError('');
@@ -164,6 +199,8 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
       setTreatmentError('لازم تسجيل الدخول');
       return;
     }
+    // Primary teeth are recorded under the number the chart shows (51-85).
+    const toothNumber = displayedTooth(treatmentTooth, dentition);
     setTreatmentSaving(true);
     setTreatmentError('');
     try {
@@ -171,11 +208,11 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
         patientId,
         [
           {
-            code: `T${treatmentTooth}`,
+            code: `T${toothNumber}`,
             description: treatmentType,
             estimatedCost: parsedCost,
             notes: treatmentNotes.trim() || undefined,
-            toothNumber: treatmentTooth,
+            toothNumber,
           },
         ],
         user.id
@@ -185,11 +222,19 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
         return;
       }
       setTreatmentTooth(null);
-      setMessage({ type: 'success', text: `تم تسجيل ${treatmentType} للسن ${treatmentTooth} في خطة المريض` });
+      setMessage({ type: 'success', text: `تم تسجيل ${treatmentType} للسن ${toothNumber} في خطة المريض` });
     } finally {
       setTreatmentSaving(false);
     }
   };
+
+  /** The panel only reports a dentition it actually edited. */
+  const handleChartChange = useCallback(
+    (chart: any) => {
+      setDraft((prev) => ({ ...prev, [dentition]: chart }));
+    },
+    [dentition]
+  );
 
   if (loading) {
     return (
@@ -212,7 +257,7 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
         maxWidth: '100%',
       }}
     >
-      {/* card header: title, save state, actions */}
+      {/* card header: title, dentition toggle, save state, actions */}
       <Box
         sx={{
           display: 'flex',
@@ -231,6 +276,81 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
               ? 'التعديلات تُحفظ يدويًا · ترقيم FDI'
               : `آخر تحديث: نسخة ${revision}`}
           </Typography>
+        </Box>
+
+        {/* adult / child: each dentition is charted separately */}
+        <Box
+          role="group"
+          aria-label="نوع الأسنان"
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '2px',
+            p: '3px',
+            borderRadius: '11px',
+            bgcolor: G.pageAlt,
+            border: `1px solid ${G.border}`,
+          }}
+        >
+          {DENTITIONS.map((option) => {
+            const active = option.id === dentition;
+            return (
+              <Box
+                key={option.id}
+                component="button"
+                type="button"
+                aria-pressed={active}
+                title={
+                  option.id === 'permanent'
+                    ? 'أسنان دائمة — 32 سنًا'
+                    : 'أسنان لبنية للأطفال — 20 سنًا'
+                }
+                onClick={() => {
+                  if (option.id !== dentition) setDentition(option.id);
+                }}
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 0.75,
+                  height: 28,
+                  px: 1.25,
+                  borderRadius: '8px',
+                  border: '1px solid transparent',
+                  bgcolor: active ? '#fff' : 'transparent',
+                  color: active ? G.brand700 : G.textSecondary,
+                  borderColor: active ? G.border : 'transparent',
+                  boxShadow: active ? '0 1px 2px rgba(15,23,42,.08)' : 'none',
+                  fontSize: 11.5,
+                  fontWeight: active ? 700 : 600,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  '&:hover': { color: active ? G.brand700 : G.text, bgcolor: active ? '#fff' : 'rgba(255,255,255,.55)' },
+                }}
+              >
+                {option.label}
+                <Box
+                  component="span"
+                  sx={{
+                    minWidth: 20,
+                    height: 17,
+                    px: '5px',
+                    borderRadius: '99px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 10,
+                    fontWeight: 700,
+                    fontVariantNumeric: 'tabular-nums',
+                    bgcolor: active ? G.brand50 : 'transparent',
+                    color: active ? G.brand700 : G.textMuted,
+                  }}
+                >
+                  {option.count}
+                </Box>
+              </Box>
+            );
+          })}
         </Box>
 
         <Box sx={{ marginInlineStart: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -340,12 +460,13 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
         </Box>
       )}
 
-      {/* The chart keeps global state, so it is keyed by patient and the saved revision. */}
+      {/* The chart keeps global state, so it is keyed by patient, revision and dentition. */}
       <DentalChartPanel
-        key={`${patientId}-${revision}`}
-        initialChart={saved}
+        key={`${patientId}-${revision}-${dentition}`}
+        initialChart={draft[dentition]}
+        dentition={dentition}
         readOnly={!canEdit}
-        onChange={setPending}
+        onChange={handleChartChange}
         onRecordTreatment={canEdit ? openTreatmentDialog : undefined}
       />
 
@@ -403,7 +524,7 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
 
       <Dialog open={treatmentTooth !== null} onClose={() => setTreatmentTooth(null)} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontSize: 16, fontWeight: 700 }}>
-          تسجيل علاج للسن {treatmentTooth ?? ''}
+          تسجيل علاج للسن {treatmentTooth === null ? '' : displayedTooth(treatmentTooth, dentition)}
         </DialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: 12, color: G.textSecondary, mb: 1.5 }}>

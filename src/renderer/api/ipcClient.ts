@@ -250,6 +250,19 @@ export class IpcClient {
     return mapData(await this.invoke('appointments:getByDateRange', start, end), (a) => appointmentToUi(a, names));
   }
 
+  async getCallList() {
+    return this.invoke('appointments:getCallList');
+  }
+
+  async recordAppointmentCall(
+    appointmentId: string,
+    outcome: 'confirmed' | 'no-answer' | 'running-late' | 'cancelled',
+    note: string | undefined,
+    createdBy: string | undefined
+  ) {
+    return this.invoke('appointments:recordCall', appointmentId, outcome, note, createdBy);
+  }
+
   async generateReminders() {
     return this.invoke('appointments:generateReminders');
   }

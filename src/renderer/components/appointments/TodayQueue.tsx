@@ -15,6 +15,7 @@ import {
 } from '@mui/material';
 import { CheckCircle, HowToReg, Login, PersonOff } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
+import { CallList } from './CallList';
 import { useAuth } from '../../context/AuthContext';
 import { G } from '../../theme/green';
 import { formatArabicTime } from '../../utils/format';
@@ -335,6 +336,8 @@ export const TodayQueue: React.FC<TodayQueueProps> = ({ refreshKey = 0, onChange
           {notice}
         </Alert>
       )}
+
+      <CallList refreshKey={refreshKey} onChanged={() => { void load(); onChanged?.(); }} />
 
       {loading ? (
         <Box sx={{ p: 4, textAlign: 'center' }}>

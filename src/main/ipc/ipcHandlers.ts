@@ -315,6 +315,30 @@ export function setupIpcHandlers(
     }
   });
 
+  ipcMain.handle('appointments:getCallList', async () => {
+    try {
+      return { success: true, data: appointmentService.getCallList() };
+    } catch (error) {
+      logger.error('Get call list failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle(
+    'appointments:recordCall',
+    async (event, appointmentId: string, outcome: string, note: string | undefined, createdBy: string | undefined) => {
+      try {
+        return {
+          success: true,
+          data: appointmentService.recordCall(appointmentId, outcome as any, note, createdBy),
+        };
+      } catch (error) {
+        logger.error('Record call failed', { error });
+        return { success: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    }
+  );
+
   ipcMain.handle('appointments:generateReminders', async () => {
     try {
       const reminders = appointmentService.generateReminders();

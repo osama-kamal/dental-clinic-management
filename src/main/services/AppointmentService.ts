@@ -37,6 +37,31 @@ const TERMINAL_STATUSES: AppointmentStatus[] = ['Completed', 'Cancelled', 'No-Sh
 
 export type AppointmentUpdate = Partial<AppointmentInput> & { status?: AppointmentStatus };
 
+/** How far ahead the call list starts showing a patient as due. */
+export const CALL_LIST_HORIZON_MINUTES = 90;
+
+export type CallOutcome = 'confirmed' | 'no-answer' | 'running-late' | 'cancelled';
+
+export const CALL_OUTCOMES: CallOutcome[] = ['confirmed', 'no-answer', 'running-late', 'cancelled'];
+
+/** One row of "قائمة الاتصال": a patient due today who has not arrived yet. */
+export interface CallListEntry {
+  appointmentId: string;
+  patientId: string;
+  patientName: string;
+  phone: string;
+  startsAt: string;
+  /** The appointment's clock time as HH:mm, which is what the front desk reads out. */
+  startTime: string;
+  status: AppointmentStatus;
+  appointmentType: string;
+  /** Minutes from now until the appointment; negative once it is late. */
+  minutesUntil: number;
+  overdue: boolean;
+  dueSoon: boolean;
+  lastCall?: { outcome: CallOutcome; note?: string; at: string };
+}
+
 export interface AppointmentReminder {
   appointmentId: string;
   patientId: string;
@@ -456,6 +481,119 @@ export class AppointmentService {
       logger.error('Failed to generate reminders', { error });
       throw error;
     }
+  }
+
+  /**
+   * Today's appointments that still need the patient, with what the front desk needs to call them.
+   *
+   * "قائمة الاتصال" is the part of the day sheet that was missing: who is due, who is late, and
+   * who has already been called and what they said. Nothing is sent to the patient from here;
+   * the clinic dials and records the answer.
+   */
+  getCallList(now: Date = new Date()): CallListEntry[] {
+    const dayStart = new Date(now);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(now);
+    dayEnd.setHours(23, 59, 59, 999);
+
+    const rows = this.db.executeQuery<any>(
+      `SELECT a.id, a.patient_id, a.start_time, a.status, a.appointment_type,
+              p.first_name, p.last_name, p.phone
+       FROM appointments a
+       JOIN patients p ON p.id = a.patient_id
+       WHERE a.status IN ('Scheduled', 'Confirmed')
+         AND a.start_time >= ? AND a.start_time <= ?
+       ORDER BY a.start_time`,
+      [dayStart.toISOString(), dayEnd.toISOString()]
+    );
+
+    const calls = this.db.executeQuery<any>(
+      `SELECT appointment_id, outcome, note, created_at
+       FROM appointment_reminders
+       WHERE created_at >= ?
+       ORDER BY created_at DESC`,
+      [dayStart.toISOString()]
+    );
+
+    const lastCall = new Map<string, { outcome: CallOutcome; note?: string; at: string }>();
+    for (const call of calls) {
+      if (!lastCall.has(call.appointment_id)) {
+        lastCall.set(call.appointment_id, {
+          outcome: call.outcome as CallOutcome,
+          note: call.note || undefined,
+          at: call.created_at,
+        });
+      }
+    }
+
+    return rows.map((row) => {
+      const startsAt = new Date(row.start_time);
+      const minutesUntil = Math.round((startsAt.getTime() - now.getTime()) / 60000);
+      return {
+        appointmentId: row.id,
+        patientId: row.patient_id,
+        patientName: `${row.first_name} ${row.last_name}`.trim(),
+        phone: row.phone || '',
+        startsAt: startsAt.toISOString(),
+        startTime: `${String(startsAt.getHours()).padStart(2, '0')}:${String(startsAt.getMinutes()).padStart(2, '0')}`,
+        status: row.status as AppointmentStatus,
+        appointmentType: row.appointment_type,
+        minutesUntil,
+        overdue: minutesUntil < 0,
+        dueSoon: minutesUntil <= CALL_LIST_HORIZON_MINUTES,
+        lastCall: lastCall.get(row.id),
+      };
+    });
+  }
+
+  /** Record what happened on a call. Cancelling by phone also frees the slot. */
+  recordCall(
+    appointmentId: string,
+    outcome: CallOutcome,
+    note: string | undefined,
+    createdBy: string | undefined
+  ): CallListEntry {
+    if (!CALL_OUTCOMES.includes(outcome)) {
+      throw new Error('نتيجة الاتصال غير معروفة');
+    }
+
+    const appointment = this.getAppointment(appointmentId);
+    if (!appointment) {
+      throw new Error('الموعد غير موجود');
+    }
+    if (!['Scheduled', 'Confirmed'].includes(appointment.status)) {
+      throw new Error('الموعد مش في حالة تسمح بتسجيل اتصال');
+    }
+
+    const now = new Date();
+    this.db.executeUpdate(
+      `INSERT INTO appointment_reminders (id, appointment_id, outcome, note, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [randomUUID(), appointmentId, outcome, note?.trim() || null, createdBy || null, now.toISOString()]
+    );
+
+    // A patient who cancels on the phone gives the slot back, so the day sheet stops waiting on them.
+    if (outcome === 'cancelled') {
+      this.setStatus(appointmentId, 'Cancelled');
+    }
+
+    const entry = this.getCallList(now).find((row) => row.appointmentId === appointmentId);
+    if (entry) return entry;
+
+    return {
+      appointmentId,
+      patientId: appointment.patientId,
+      patientName: '',
+      phone: '',
+      startsAt: appointment.startTime.toISOString(),
+      startTime: '',
+      status: appointment.status,
+      appointmentType: appointment.appointmentType,
+      minutesUntil: 0,
+      overdue: false,
+      dueSoon: false,
+      lastCall: { outcome, note: note?.trim() || undefined, at: now.toISOString() },
+    };
   }
 
   /**

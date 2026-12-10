@@ -620,6 +620,27 @@ export class DatabaseManager {
           `);
         },
       },
+      {
+        version: 9,
+        up: (db: SqlJsDatabase) => {
+          // The front desk calls patients before their visit. Each call attempt is kept, so the
+          // list can show who was reached, who did not answer and who is running late, instead
+          // of a note that gets overwritten on the next attempt.
+          db.run(`
+            CREATE TABLE IF NOT EXISTS appointment_reminders (
+              id TEXT PRIMARY KEY,
+              appointment_id TEXT NOT NULL,
+              outcome TEXT NOT NULL,
+              note TEXT,
+              created_by TEXT,
+              created_at TEXT NOT NULL,
+              FOREIGN KEY (appointment_id) REFERENCES appointments(id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_reminders_appointment ON appointment_reminders(appointment_id);
+            CREATE INDEX IF NOT EXISTS idx_reminders_created ON appointment_reminders(created_at);
+          `);
+        },
+      },
     ];
   }
 

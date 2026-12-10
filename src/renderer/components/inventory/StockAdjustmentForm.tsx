@@ -59,7 +59,7 @@ export const StockAdjustmentForm: React.FC<StockAdjustmentFormProps> = ({
     }
 
     if (!reason.trim()) {
-      setError('Reason is required');
+      setError('السبب مطلوب');
       return;
     }
 
@@ -82,10 +82,10 @@ export const StockAdjustmentForm: React.FC<StockAdjustmentFormProps> = ({
         setReason('');
         setAdjustmentType('add');
       } else {
-        setError(response.error || 'Failed to adjust stock');
+        setError(response.error || 'تعذر تعديل الكمية');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('خطأ في الاتصال');
     } finally {
       setLoading(false);
     }
@@ -102,10 +102,10 @@ export const StockAdjustmentForm: React.FC<StockAdjustmentFormProps> = ({
 
   return (
     <Dialog open={open} onClose={() => onClose(false)} maxWidth="sm" fullWidth>
-      <DialogTitle>Adjust Stock - {item.itemName}</DialogTitle>
+      <DialogTitle>تعديل الكمية - {item.itemName}</DialogTitle>
       <DialogContent>
         <Box sx={{ mb: 2, mt: 1 }}>
-          <Typography variant="subtitle2" color="text.secondary">Current Stock</Typography>
+          <Typography variant="subtitle2" color="text.secondary">الكمية الحالية</Typography>
           <Typography variant="h6" color="primary">
             {item.currentQuantity} {item.unit}
           </Typography>
@@ -116,15 +116,15 @@ export const StockAdjustmentForm: React.FC<StockAdjustmentFormProps> = ({
         <Grid container spacing={2}>
           <Grid item xs={12}>
             <FormControl fullWidth required>
-              <InputLabel>Adjustment Type</InputLabel>
+              <InputLabel>نوع التعديل</InputLabel>
               <Select
                 value={adjustmentType}
                 onChange={(e) => setAdjustmentType(e.target.value as 'add' | 'subtract')}
                 disabled={loading}
-                label="Adjustment Type"
+                label="نوع التعديل"
               >
-                <MenuItem value="add">Add Stock</MenuItem>
-                <MenuItem value="subtract">Remove Stock</MenuItem>
+                <MenuItem value="add">إضافة كمية</MenuItem>
+                <MenuItem value="subtract">إنقاص كمية</MenuItem>
               </Select>
             </FormControl>
           </Grid>
@@ -132,13 +132,13 @@ export const StockAdjustmentForm: React.FC<StockAdjustmentFormProps> = ({
             <TextField
               fullWidth
               required
-              label="Quantity"
+              label="الكمية"
               type="number"
               value={quantity}
               onChange={(e) => setQuantity(parseFloat(e.target.value) || 0)}
               disabled={loading}
               inputProps={{ min: 0, step: 1 }}
-              helperText={`New quantity will be: ${calculateNewQuantity()} ${item.unit}`}
+              helperText={`الكمية بعد التعديل: ${calculateNewQuantity()} ${item.unit}`}
             />
           </Grid>
           <Grid item xs={12}>
@@ -147,11 +147,11 @@ export const StockAdjustmentForm: React.FC<StockAdjustmentFormProps> = ({
               required
               multiline
               rows={3}
-              label="Reason"
+              label="السبب"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               disabled={loading}
-              placeholder="e.g., Received shipment, Damaged items, Inventory count correction"
+              placeholder="مثلا: استلام شحنة، أصناف تالفة، تصحيح الجرد"
             />
           </Grid>
         </Grid>
@@ -163,14 +163,14 @@ export const StockAdjustmentForm: React.FC<StockAdjustmentFormProps> = ({
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={() => onClose(false)} disabled={loading}>Cancel</Button>
+        <Button onClick={() => onClose(false)} disabled={loading}>إلغاء</Button>
         <Button
           onClick={handleSubmit}
           variant="contained"
           disabled={loading || quantity <= 0 || !reason.trim() || calculateNewQuantity() < 0}
           startIcon={loading ? <CircularProgress size={20} /> : null}
         >
-          {loading ? 'Adjusting...' : 'Adjust Stock'}
+          {loading ? 'جاري التعديل...' : 'تعديل الكمية'}
         </Button>
       </DialogActions>
     </Dialog>

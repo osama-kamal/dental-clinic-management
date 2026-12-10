@@ -8,6 +8,7 @@ import { ipcClient } from '../../api/ipcClient';
 import { useAuth } from '../../context/AuthContext';
 import { G } from '../../theme/green';
 import { formatArabicDate } from '../../utils/format';
+import { formatMoney, useCurrencySymbol } from './inventoryText';
 
 interface Purchase {
   id: string; itemName: string; unit: string; supplierName: string; quantity: number;
@@ -19,7 +20,6 @@ interface Summary {
 }
 interface Item { id: string; itemName: string; unit: string; currentQuantity: number }
 
-const money = (n: number) => `${(n || 0).toLocaleString('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م`;
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -29,6 +29,8 @@ interface Props { refreshKey?: number; onChanged?: () => void }
 
 /** "المشتريات" — what the clinic buys from suppliers, and what stock is worth. */
 export const PurchasesPanel: React.FC<Props> = ({ refreshKey = 0, onChanged }) => {
+  const currency = useCurrencySymbol();
+  const fmt = (n: number) => formatMoney(n, currency);
   const { user } = useAuth();
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -85,9 +87,9 @@ export const PurchasesPanel: React.FC<Props> = ({ refreshKey = 0, onChanged }) =
         <Typography sx={{ fontSize: 14, fontWeight: 700 }}>المشتريات من الموردين</Typography>
         {summary && (
           <>
-            <Chip size="small" label={`قيمة المخزون ${money(summary.stockValue)}`} sx={{ bgcolor: G.brand50, color: G.brand700, fontWeight: 700 }} />
-            <Chip size="small" label={`مشتريات الشهر ${money(summary.spentThisMonth)}`} sx={{ bgcolor: G.warnBg, color: G.warn, fontWeight: 700 }} />
-            <Chip size="small" variant="outlined" label={`الإجمالي ${money(summary.spentTotal)}`} />
+            <Chip size="small" label={`قيمة المخزون ${fmt(summary.stockValue)}`} sx={{ bgcolor: G.brand50, color: G.brand700, fontWeight: 700 }} />
+            <Chip size="small" label={`مشتريات الشهر ${fmt(summary.spentThisMonth)}`} sx={{ bgcolor: G.warnBg, color: G.warn, fontWeight: 700 }} />
+            <Chip size="small" variant="outlined" label={`الإجمالي ${fmt(summary.spentTotal)}`} />
           </>
         )}
         <Button variant="contained" startIcon={<ShoppingCart fontSize="small" />} onClick={() => setOpen(true)}
@@ -101,7 +103,7 @@ export const PurchasesPanel: React.FC<Props> = ({ refreshKey = 0, onChanged }) =
         <Box sx={{ px: 2, py: 1, display: 'flex', gap: 1, flexWrap: 'wrap', bgcolor: G.pageAlt }}>
           <Typography sx={{ fontSize: 12, color: G.textSecondary }}>الشهر ده حسب المورد:</Typography>
           {summary.bySupplier.map((s) => (
-            <Typography key={s.supplierName} sx={{ fontSize: 12, fontWeight: 600 }}>{s.supplierName}: {money(s.total)}</Typography>
+            <Typography key={s.supplierName} sx={{ fontSize: 12, fontWeight: 600 }}>{s.supplierName}: {fmt(s.total)}</Typography>
           ))}
         </Box>
       )}
@@ -122,8 +124,8 @@ export const PurchasesPanel: React.FC<Props> = ({ refreshKey = 0, onChanged }) =
                 <TableCell>{p.itemName}</TableCell>
                 <TableCell>{p.supplierName || '—'}</TableCell>
                 <TableCell>{p.quantity} {p.unit}</TableCell>
-                <TableCell>{money(p.unitCost)}</TableCell>
-                <TableCell sx={{ fontWeight: 700 }}>{money(p.totalCost)}</TableCell>
+                <TableCell>{fmt(p.unitCost)}</TableCell>
+                <TableCell sx={{ fontWeight: 700 }}>{fmt(p.totalCost)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -139,7 +141,7 @@ export const PurchasesPanel: React.FC<Props> = ({ refreshKey = 0, onChanged }) =
           </TextField>
           <Box sx={{ display: 'flex', gap: 1.5, mb: 2 }}>
             <TextField fullWidth type="number" label="الكمية" value={quantity} onChange={(e) => setQuantity(e.target.value)} inputProps={{ min: 0, step: 'any' }} />
-            <TextField fullWidth type="number" label="سعر الوحدة (ج.م)" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} inputProps={{ min: 0, step: 'any' }} />
+            <TextField fullWidth type="number" label={`سعر الوحدة${currency ? ` (${currency})` : ''}`} value={unitCost} onChange={(e) => setUnitCost(e.target.value)} inputProps={{ min: 0, step: 'any' }} />
           </Box>
           <Autocomplete freeSolo options={suppliers} inputValue={supplier} onInputChange={(_e, v) => setSupplier(v)}
             renderInput={(params) => <TextField {...params} label="المورد" />} sx={{ mb: 2 }} />
@@ -148,7 +150,7 @@ export const PurchasesPanel: React.FC<Props> = ({ refreshKey = 0, onChanged }) =
             <TextField fullWidth label="رقم الفاتورة (اختياري)" value={reference} onChange={(e) => setReference(e.target.value)} />
           </Box>
           {valid && (
-            <Typography sx={{ mt: 2, fontSize: 13, fontWeight: 700 }}>إجمالي الشراء: {money(total)}</Typography>
+            <Typography sx={{ mt: 2, fontSize: 13, fontWeight: 700 }}>إجمالي الشراء: {fmt(total)}</Typography>
           )}
           <Typography sx={{ fontSize: 11.5, color: G.textSecondary, mt: 1 }}>
             الكمية بتتضاف للمخزون، وتكلفة الوحدة للصنف بتتحسب كمتوسط مرجّح بين اللي موجود واللي اتشرى.

@@ -20,6 +20,7 @@ import {
 } from '@mui/material';
 import { Close } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
+import { transactionTypeLabel } from './inventoryText';
 
 interface Transaction {
   id: string;
@@ -76,10 +77,10 @@ export const InventoryTransactionHistory: React.FC<InventoryTransactionHistoryPr
       if (response.success && response.data) {
         setTransactions(response.data);
       } else {
-        setError(response.error || 'Failed to load transaction history');
+        setError(response.error || 'تعذر تحميل سجل الحركة');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('خطأ في الاتصال');
     } finally {
       setLoading(false);
     }
@@ -113,13 +114,13 @@ export const InventoryTransactionHistory: React.FC<InventoryTransactionHistoryPr
       <DialogTitle>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Box>
-            <Typography variant="h6">Transaction History</Typography>
+            <Typography variant="h6">سجل حركة المخزون</Typography>
             <Typography variant="body2" color="text.secondary">
-              {item.itemName} - Current Stock: {item.currentQuantity} {item.unit}
+              {item.itemName} - الكمية الحالية: {item.currentQuantity} {item.unit}
             </Typography>
           </Box>
           <Button startIcon={<Close />} onClick={onClose}>
-            Close
+            إغلاق
           </Button>
         </Box>
       </DialogTitle>
@@ -136,23 +137,23 @@ export const InventoryTransactionHistory: React.FC<InventoryTransactionHistoryPr
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Type</TableCell>
-                  <TableCell align="right">Change</TableCell>
-                  <TableCell align="right">After</TableCell>
-                  <TableCell>Reason</TableCell>
-                  <TableCell>User</TableCell>
+                  <TableCell>التاريخ</TableCell>
+                  <TableCell>النوع</TableCell>
+                  <TableCell align="right">التغيير</TableCell>
+                  <TableCell align="right">بعد</TableCell>
+                  <TableCell>السبب</TableCell>
+                  <TableCell>المستخدم</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {transactions.map((transaction) => (
                   <TableRow key={transaction.id} hover>
                     <TableCell>
-                      {new Date(transaction.transactionDate).toLocaleString()}
+                      {new Date(transaction.transactionDate).toLocaleString('ar-EG')}
                     </TableCell>
                     <TableCell>
                       <Chip 
-                        label={transaction.transactionType} 
+                        label={transactionTypeLabel(transaction.transactionType)} 
                         color={getTransactionTypeColor(transaction.transactionType)} 
                         size="small" 
                       />
@@ -183,7 +184,7 @@ export const InventoryTransactionHistory: React.FC<InventoryTransactionHistoryPr
                 {transactions.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={6} align="center">
-                      <Typography color="text.secondary">No transaction history</Typography>
+                      <Typography color="text.secondary">لا توجد حركات</Typography>
                     </TableCell>
                   </TableRow>
                 )}
@@ -194,7 +195,7 @@ export const InventoryTransactionHistory: React.FC<InventoryTransactionHistoryPr
       </DialogContent>
 
       <DialogActions>
-        <Button onClick={onClose}>Close</Button>
+        <Button onClick={onClose}>إغلاق</Button>
       </DialogActions>
     </Dialog>
   );

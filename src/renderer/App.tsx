@@ -136,6 +136,9 @@ const Billing = () => {
 };
 
 const Inventory = () => {
+  // Purchase costs and supplier spend follow the written policy (inventory:update is Administrator-only);
+  // the older grid keeps its current visibility so nobody's access is widened or narrowed here.
+  const { hasPermission } = useAuth();
   const [selectedItem, setSelectedItem] = useState<any>(null);
   const [showItemForm, setShowItemForm] = useState(false);
   const [showAdjustmentForm, setShowAdjustmentForm] = useState(false);
@@ -193,7 +196,7 @@ const Inventory = () => {
         onAdjustStock={handleAdjustStock}
         onViewHistory={handleViewHistory}
       />
-      <PurchasesPanel refreshKey={refreshKey} onChanged={() => setRefreshKey((k) => k + 1)} />
+      {hasPermission('inventory:update') && <PurchasesPanel refreshKey={refreshKey} onChanged={() => setRefreshKey((k) => k + 1)} />}
       <InventoryForm
         item={selectedItem}
         open={showItemForm}

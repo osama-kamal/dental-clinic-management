@@ -24,6 +24,7 @@ import {
 } from '@mui/material';
 import { Add, Edit, History, Warning, FilterList } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
+import { categoryLabel, formatMoney, useCurrencySymbol } from './inventoryText';
 
 interface InventoryItem {
   id: string;
@@ -56,6 +57,7 @@ export const InventoryList: React.FC<InventoryListProps> = ({
   onViewHistory,
   onAdjustStock,
 }) => {
+  const currency = useCurrencySymbol();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -80,10 +82,10 @@ export const InventoryList: React.FC<InventoryListProps> = ({
       if (response.success && response.data) {
         setItems(response.data);
       } else {
-        setError(response.error || 'Failed to load inventory');
+        setError(response.error || 'تعذر تحميل المخزون');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('خطأ في الاتصال');
     } finally {
       setLoading(false);
     }
@@ -100,9 +102,9 @@ export const InventoryList: React.FC<InventoryListProps> = ({
   };
 
   const getStockStatusLabel = (item: InventoryItem) => {
-    if (item.currentQuantity === 0) return 'Out of Stock';
-    if (isLowStock(item)) return 'Low Stock';
-    return 'In Stock';
+    if (item.currentQuantity === 0) return 'نفد';
+    if (isLowStock(item)) return 'مخزون منخفض';
+    return 'متوفر';
   };
 
   const calculateValue = (item: InventoryItem): number => {
@@ -121,13 +123,13 @@ export const InventoryList: React.FC<InventoryListProps> = ({
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
         <Box>
-          <Typography variant="h4">Inventory Management</Typography>
+          <Typography variant="h4">إدارة المخزون</Typography>
           {lowStockCount > 0 && (
             <Alert severity="warning" sx={{ mt: 1 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Warning />
                 <Typography>
-                  {lowStockCount} item{lowStockCount > 1 ? 's' : ''} running low on stock
+                  {lowStockCount} صنف على وشك النفاد
                 </Typography>
               </Box>
             </Alert>
@@ -139,10 +141,10 @@ export const InventoryList: React.FC<InventoryListProps> = ({
             startIcon={<FilterList />}
             onClick={() => setShowFilters(!showFilters)}
           >
-            {showFilters ? 'Hide Filters' : 'Show Filters'}
+            {showFilters ? 'إخفاء التصفية' : 'إظهار التصفية'}
           </Button>
           <Button variant="contained" startIcon={<Add />} onClick={onAddItem}>
-            Add Item
+            إضافة صنف
           </Button>
         </Box>
       </Box>
@@ -155,7 +157,7 @@ export const InventoryList: React.FC<InventoryListProps> = ({
             <Grid item xs={12} sm={6} md={4}>
               <TextField
                 fullWidth
-                label="Item Name"
+                label="اسم الصنف"
                 value={filters.itemName}
                 onChange={(e) => setFilters({ ...filters, itemName: e.target.value })}
                 size="small"
@@ -163,33 +165,33 @@ export const InventoryList: React.FC<InventoryListProps> = ({
             </Grid>
             <Grid item xs={12} sm={6} md={4}>
               <FormControl fullWidth size="small">
-                <InputLabel>Category</InputLabel>
+                <InputLabel>الفئة</InputLabel>
                 <Select
                   value={filters.category}
                   onChange={(e) => setFilters({ ...filters, category: e.target.value })}
-                  label="Category"
+                  label="الفئة"
                 >
-                  <MenuItem value="">All Categories</MenuItem>
-                  <MenuItem value="Dental Materials">Dental Materials</MenuItem>
-                  <MenuItem value="Instruments">Instruments</MenuItem>
-                  <MenuItem value="Medications">Medications</MenuItem>
-                  <MenuItem value="Consumables">Consumables</MenuItem>
-                  <MenuItem value="Equipment">Equipment</MenuItem>
-                  <MenuItem value="Office Supplies">Office Supplies</MenuItem>
+                  <MenuItem value="">كل الفئات</MenuItem>
+                  <MenuItem value="Dental Materials">مواد أسنان</MenuItem>
+                  <MenuItem value="Instruments">أدوات</MenuItem>
+                  <MenuItem value="Medications">أدوية</MenuItem>
+                  <MenuItem value="Consumables">مستهلكات</MenuItem>
+                  <MenuItem value="Equipment">أجهزة</MenuItem>
+                  <MenuItem value="Office Supplies">مستلزمات مكتبية</MenuItem>
                 </Select>
               </FormControl>
             </Grid>
             <Grid item xs={12} sm={6} md={4}>
               <FormControl fullWidth size="small">
-                <InputLabel>Stock Level</InputLabel>
+                <InputLabel>مستوى المخزون</InputLabel>
                 <Select
                   value={filters.stockLevel}
                   onChange={(e) => setFilters({ ...filters, stockLevel: e.target.value })}
-                  label="Stock Level"
+                  label="مستوى المخزون"
                 >
-                  <MenuItem value="">All Items</MenuItem>
-                  <MenuItem value="low">Low Stock Only</MenuItem>
-                  <MenuItem value="normal">Normal Stock Only</MenuItem>
+                  <MenuItem value="">كل الأصناف</MenuItem>
+                  <MenuItem value="low">المنخفض فقط</MenuItem>
+                  <MenuItem value="normal">الطبيعي فقط</MenuItem>
                 </Select>
               </FormControl>
             </Grid>
@@ -207,14 +209,14 @@ export const InventoryList: React.FC<InventoryListProps> = ({
             <Table>
               <TableHead>
                 <TableRow>
-                  <TableCell>Item Name</TableCell>
-                  <TableCell>Category</TableCell>
-                  <TableCell align="right">Quantity</TableCell>
-                  <TableCell align="right">Min. Threshold</TableCell>
-                  <TableCell align="right">Unit Cost</TableCell>
-                  <TableCell align="right">Total Value</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell align="right">Actions</TableCell>
+                  <TableCell>اسم الصنف</TableCell>
+                  <TableCell>الفئة</TableCell>
+                  <TableCell align="right">الكمية</TableCell>
+                  <TableCell align="right">الحد الأدنى</TableCell>
+                  <TableCell align="right">سعر الوحدة</TableCell>
+                  <TableCell align="right">القيمة</TableCell>
+                  <TableCell>الحالة</TableCell>
+                  <TableCell align="right">إجراءات</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -236,7 +238,7 @@ export const InventoryList: React.FC<InventoryListProps> = ({
                           </Typography>
                         </Box>
                       </TableCell>
-                      <TableCell>{item.category}</TableCell>
+                      <TableCell>{categoryLabel(item.category)}</TableCell>
                       <TableCell align="right">
                         <Typography 
                           fontWeight={isLowStock(item) ? 'bold' : 'normal'}
@@ -246,8 +248,8 @@ export const InventoryList: React.FC<InventoryListProps> = ({
                         </Typography>
                       </TableCell>
                       <TableCell align="right">{item.minimumThreshold} {item.unit}</TableCell>
-                      <TableCell align="right">${item.unitCost.toFixed(2)}</TableCell>
-                      <TableCell align="right">${calculateValue(item).toFixed(2)}</TableCell>
+                      <TableCell align="right">{formatMoney(item.unitCost, currency)}</TableCell>
+                      <TableCell align="right">{formatMoney(calculateValue(item), currency)}</TableCell>
                       <TableCell>
                         <Chip 
                           label={getStockStatusLabel(item)} 
@@ -256,20 +258,20 @@ export const InventoryList: React.FC<InventoryListProps> = ({
                         />
                       </TableCell>
                       <TableCell align="right">
-                        <IconButton size="small" onClick={() => onEditItem?.(item)} title="Edit">
+                        <IconButton size="small" onClick={() => onEditItem?.(item)} title="تعديل">
                           <Edit />
                         </IconButton>
                         <IconButton 
                           size="small" 
                           onClick={() => onAdjustStock?.(item)}
-                          title="Adjust Stock"
+                          title="تعديل الكمية"
                         >
                           <Add />
                         </IconButton>
                         <IconButton 
                           size="small" 
                           onClick={() => onViewHistory?.(item)}
-                          title="View History"
+                          title="سجل الحركة"
                         >
                           <History />
                         </IconButton>
@@ -279,7 +281,7 @@ export const InventoryList: React.FC<InventoryListProps> = ({
                 {filteredItems.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={8} align="center">
-                      <Typography color="text.secondary">No inventory items found</Typography>
+                      <Typography color="text.secondary">لا توجد أصناف</Typography>
                     </TableCell>
                   </TableRow>
                 )}
@@ -288,6 +290,8 @@ export const InventoryList: React.FC<InventoryListProps> = ({
           </TableContainer>
           <TablePagination
             rowsPerPageOptions={[10, 25, 50, 100]}
+            labelRowsPerPage="عدد الصفوف"
+            labelDisplayedRows={({ from, to, count }) => `${from}–${to} من ${count}`}
             component="div"
             count={filteredItems.length}
             rowsPerPage={rowsPerPage}

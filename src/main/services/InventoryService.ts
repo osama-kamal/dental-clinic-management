@@ -286,7 +286,9 @@ export class InventoryService {
   getTransactionHistory(itemId: string): InventoryTransaction[] {
     try {
       const rows = this.db.executeQuery<any>(
-        'SELECT * FROM inventory_transactions WHERE item_id = ? ORDER BY created_at DESC',
+        `SELECT t.*, TRIM(u.first_name || ' ' || u.last_name) AS user_name
+         FROM inventory_transactions t LEFT JOIN users u ON u.id = t.performed_by
+         WHERE t.item_id = ? ORDER BY t.created_at DESC`,
         [itemId]
       );
 
@@ -410,6 +412,7 @@ export class InventoryService {
       referenceId: row.reference_id || undefined,
       performedBy: row.performed_by,
       createdAt: new Date(row.created_at),
-    };
+      ...(row.user_name ? { userName: row.user_name } : {}),
+    } as InventoryTransaction;
   }
 }

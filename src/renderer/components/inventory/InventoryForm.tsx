@@ -15,6 +15,7 @@ import {
   CircularProgress,
 } from '@mui/material';
 import { ipcClient } from '../../api/ipcClient';
+import { useCurrencySymbol } from './inventoryText';
 import { useAuth } from '../../context/AuthContext';
 
 interface InventoryItem {
@@ -53,6 +54,7 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ item, open, onClos
     supplier: '',
     description: '',
   });
+  const currency = useCurrencySymbol();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -80,27 +82,27 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ item, open, onClos
 
   const validate = (): boolean => {
     if (!formData.itemName.trim()) {
-      setError('Item name is required');
+      setError('اسم الصنف مطلوب');
       return false;
     }
     if (!formData.category) {
-      setError('Category is required');
+      setError('الفئة مطلوبة');
       return false;
     }
     if (!formData.unit.trim()) {
-      setError('Unit is required');
+      setError('الوحدة مطلوبة');
       return false;
     }
     if (formData.currentQuantity < 0) {
-      setError('Quantity cannot be negative');
+      setError('الكمية لا يمكن أن تكون سالبة');
       return false;
     }
     if (formData.minimumThreshold < 0) {
-      setError('Minimum threshold cannot be negative');
+      setError('الحد الأدنى لا يمكن أن يكون سالبا');
       return false;
     }
     if (formData.unitCost < 0) {
-      setError('Unit cost cannot be negative');
+      setError('سعر الوحدة لا يمكن أن يكون سالبا');
       return false;
     }
     return true;
@@ -125,10 +127,10 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ item, open, onClos
       if (response.success) {
         onClose(true);
       } else {
-        setError(response.error || 'Failed to save item');
+        setError(response.error || 'تعذر حفظ الصنف');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('خطأ في الاتصال');
     } finally {
       setLoading(false);
     }
@@ -136,7 +138,7 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ item, open, onClos
 
   return (
     <Dialog open={open} onClose={() => onClose(false)} maxWidth="md" fullWidth>
-      <DialogTitle>{item ? 'Edit Inventory Item' : 'Add Inventory Item'}</DialogTitle>
+      <DialogTitle>{item ? 'تعديل صنف' : 'إضافة صنف'}</DialogTitle>
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
@@ -145,7 +147,7 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ item, open, onClos
             <TextField
               fullWidth
               required
-              label="Item Name"
+              label="اسم الصنف"
               value={formData.itemName}
               onChange={(e) => handleChange('itemName', e.target.value)}
               disabled={loading}
@@ -153,19 +155,19 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ item, open, onClos
           </Grid>
           <Grid item xs={12} sm={6}>
             <FormControl fullWidth required>
-              <InputLabel>Category</InputLabel>
+              <InputLabel>الفئة</InputLabel>
               <Select
                 value={formData.category}
                 onChange={(e) => handleChange('category', e.target.value)}
                 disabled={loading}
-                label="Category"
+                label="الفئة"
               >
-                <MenuItem value="Dental Materials">Dental Materials</MenuItem>
-                <MenuItem value="Instruments">Instruments</MenuItem>
-                <MenuItem value="Medications">Medications</MenuItem>
-                <MenuItem value="Consumables">Consumables</MenuItem>
-                <MenuItem value="Equipment">Equipment</MenuItem>
-                <MenuItem value="Office Supplies">Office Supplies</MenuItem>
+                <MenuItem value="Dental Materials">مواد أسنان</MenuItem>
+                <MenuItem value="Instruments">أدوات</MenuItem>
+                <MenuItem value="Medications">أدوية</MenuItem>
+                <MenuItem value="Consumables">مستهلكات</MenuItem>
+                <MenuItem value="Equipment">أجهزة</MenuItem>
+                <MenuItem value="Office Supplies">مستلزمات مكتبية</MenuItem>
               </Select>
             </FormControl>
           </Grid>
@@ -173,7 +175,7 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ item, open, onClos
             <TextField
               fullWidth
               required
-              label="Current Quantity"
+              label="الكمية الحالية"
               type="number"
               value={formData.currentQuantity}
               onChange={(e) => handleChange('currentQuantity', parseFloat(e.target.value) || 0)}
@@ -185,7 +187,7 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ item, open, onClos
             <TextField
               fullWidth
               required
-              label="Minimum Threshold"
+              label="الحد الأدنى"
               type="number"
               value={formData.minimumThreshold}
               onChange={(e) => handleChange('minimumThreshold', parseFloat(e.target.value) || 0)}
@@ -197,30 +199,30 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ item, open, onClos
             <TextField
               fullWidth
               required
-              label="Unit Cost"
+              label="سعر الوحدة"
               type="number"
               value={formData.unitCost}
               onChange={(e) => handleChange('unitCost', parseFloat(e.target.value) || 0)}
               disabled={loading}
               inputProps={{ min: 0, step: 0.01 }}
-              InputProps={{ startAdornment: '$' }}
+              InputProps={{ endAdornment: currency }}
             />
           </Grid>
           <Grid item xs={12} sm={6}>
             <TextField
               fullWidth
               required
-              label="Unit"
+              label="الوحدة"
               value={formData.unit}
               onChange={(e) => handleChange('unit', e.target.value)}
               disabled={loading}
-              placeholder="e.g., pieces, boxes, ml"
+              placeholder="مثلا: قطعة، علبة، مل"
             />
           </Grid>
           <Grid item xs={12}>
             <TextField
               fullWidth
-              label="Supplier"
+              label="المورد"
               value={formData.supplier}
               onChange={(e) => handleChange('supplier', e.target.value)}
               disabled={loading}
@@ -231,7 +233,7 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ item, open, onClos
               fullWidth
               multiline
               rows={3}
-              label="Description"
+              label="الوصف"
               value={formData.description}
               onChange={(e) => handleChange('description', e.target.value)}
               disabled={loading}
@@ -240,14 +242,14 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ item, open, onClos
         </Grid>
       </DialogContent>
       <DialogActions>
-        <Button onClick={() => onClose(false)} disabled={loading}>Cancel</Button>
+        <Button onClick={() => onClose(false)} disabled={loading}>إلغاء</Button>
         <Button
           onClick={handleSubmit}
           variant="contained"
           disabled={loading}
           startIcon={loading ? <CircularProgress size={20} /> : null}
         >
-          {loading ? 'Saving...' : 'Save'}
+          {loading ? 'جاري الحفظ...' : 'حفظ'}
         </Button>
       </DialogActions>
     </Dialog>

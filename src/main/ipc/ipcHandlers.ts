@@ -685,6 +685,15 @@ export function setupIpcHandlers(
     }
   });
 
+  ipcMain.handle('billing:paymentByRequest', async (event, requestId: string) => {
+    try {
+      return { success: true, data: billingService.findPaymentByRequest(requestId) };
+    } catch (error) {
+      logger.error('Look up payment by request failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
   ipcMain.handle('billing:updateInvoice', async (event, invoiceId: string, input: any, userId: string) => {
     try {
       const invoice = billingService.updateInvoice(invoiceId, input, userId);

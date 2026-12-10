@@ -107,6 +107,7 @@ export const ROLE_ALLOW: Record<string, string[]> = {
     'billing:getInvoice',
     'billing:createInvoice',
     'billing:recordPayment',
+    'billing:paymentByRequest',
     'billing:generatePDF',
     // own password
     'auth:changePassword',

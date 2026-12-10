@@ -283,6 +283,35 @@ describe('IPC session and role enforcement (real database, real handlers)', () =
     expect(rows.length).toBe(1);
   });
 
+  test('a lost answer can be reconciled: the host reports the payment its request id produced', async () => {
+    const now = new Date().toISOString();
+    db.executeUpdate(
+      `INSERT INTO invoices (id, invoice_number, patient_id, subtotal, tax_rate, tax_amount, discount_amount, total_amount, amount_paid, balance, status, due_date, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ['inv-lost', 'INV-LOST-1', 'p-retry', 300, 0, 0, 0, 300, 0, 300, 'Unpaid', null, ids.rec, now, now]
+    );
+    const payment = { amount: 300, method: 'Cash', date: new Date() };
+    // The payment lands but the client never sees the answer.
+    const recorded = await call(RECEPTION, 'billing:recordPayment', 'inv-lost', payment, 'ignored', 'req-lost-1');
+    expect(recorded.success).toBe(true);
+
+    const found = await call(RECEPTION, 'billing:paymentByRequest', 'req-lost-1');
+    expect(found.success).toBe(true);
+    expect(found.data.payment.amount).toBe(300);
+    expect(found.data.invoice.id).toBe('inv-lost');
+
+    const notFound = await call(RECEPTION, 'billing:paymentByRequest', 'req-never-used');
+    expect(notFound.success).toBe(true);
+    expect(notFound.data).toBeNull();
+
+    // Reconciling stops the replacement: the invoice is settled, so a second payment is refused.
+    const replacement = await call(RECEPTION, 'billing:recordPayment', 'inv-lost', { ...payment, amount: 150 }, 'ignored', 'req-lost-2');
+    expect(replacement.success).toBe(false);
+    const invoice = db.executeQueryOne<any>('SELECT amount_paid, status FROM invoices WHERE id = ?', ['inv-lost']);
+    expect(invoice.amount_paid).toBe(300);
+    expect(invoice.status).toBe('Paid');
+  });
+
   test('every allow entry names a channel that really exists', () => {
     for (const [role, patterns] of Object.entries(ROLE_ALLOW)) {
       for (const pattern of patterns) {

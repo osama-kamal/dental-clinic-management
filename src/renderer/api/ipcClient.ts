@@ -478,6 +478,11 @@ export class IpcClient {
     );
   }
 
+  /** The payment an earlier request id already produced, if it landed. */
+  async paymentByRequest(requestId: string) {
+    return this.invoke('billing:paymentByRequest', requestId);
+  }
+
   async applyDiscount(invoiceId: string, discountData: any, userId: string) {
     return this.invoke('billing:applyDiscount', invoiceId, discountData, userId);
   }

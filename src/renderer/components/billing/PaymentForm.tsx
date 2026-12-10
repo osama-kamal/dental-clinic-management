@@ -91,11 +91,23 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
     setError('');
 
     // A changed amount or method is a different payment, so it must not reuse the earlier id.
+    // But if the earlier attempt never got an answer and actually landed, the replacement would
+    // take the money twice: ask the host first and stop if it already has that payment.
     if (requestKey) {
       try {
         const stored = localStorage.getItem(requestKey);
         const parsed = stored ? JSON.parse(stored) : null;
-        if (!requestId.current || !parsed || parsed.amount !== amount || parsed.method !== paymentMethod) {
+        const changed = !parsed || parsed.amount !== amount || parsed.method !== paymentMethod;
+        if (parsed?.id && changed) {
+          const known = await ipcClient.paymentByRequest(parsed.id);
+          if (known.success && known.data) {
+            localStorage.removeItem(requestKey);
+            setLoading(false);
+            setError('الدفعة السابقة وصلت خلاص واتسجلت. حدّث القائمة قبل تسجيل دفعة جديدة.');
+            return;
+          }
+        }
+        if (!requestId.current || changed) {
           requestId.current =
             typeof crypto !== 'undefined' && 'randomUUID' in crypto
               ? crypto.randomUUID()

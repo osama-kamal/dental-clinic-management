@@ -30,3 +30,20 @@ export function sameChart(a: unknown, b: unknown): boolean {
   };
   return normalise(a) === normalise(b);
 }
+
+/**
+ * What to do about a save whose answer we never got.
+ *
+ * - `saved`: the host already holds exactly the edits that were pending.
+ * - `resend`: the host still holds what we last saw saved, so our save was the only change in
+ *   flight and sending it again is safe.
+ * - `conflict`: the host holds something neither of us wrote - someone else charted in the
+ *   meantime. Never write over that; keep the local draft and let a person sort it out.
+ */
+export type ChartReconcile = 'saved' | 'resend' | 'conflict';
+
+export function reconcileChart(host: unknown, base: unknown, pending: unknown): ChartReconcile {
+  if (sameChart(pending, host)) return 'saved';
+  if (sameChart(base, host)) return 'resend';
+  return 'conflict';
+}

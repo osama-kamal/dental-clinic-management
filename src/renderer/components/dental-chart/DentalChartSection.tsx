@@ -15,7 +15,7 @@ import {
 } from '@mui/material';
 import { Save, Lock, CheckCircle, MedicalServices } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
-import { classifySaveResult, sameChart } from '../../utils/saveOutcome';
+import { classifySaveResult, reconcileChart } from '../../utils/saveOutcome';
 import { useAuth } from '../../context/AuthContext';
 import { DentalChartPanel } from './DentalChartPanel';
 import { DENTITIONS, displayedTooth, readChart, type ChartBundle, type Dentition } from './dentition';
@@ -175,9 +175,10 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
       setSaving(false);
       if (classifySaveResult(check) === 'saved') {
         const hostChart = readChart(check.data.chart);
-        setStored(hostChart);
+        const verdict = reconcileChart(hostChart.charts, stored.charts, pending ? pending : stored.charts);
         setRevision(check.data.revision ?? revision);
-        if (pending && sameChart(pending, hostChart.charts)) {
+        if (verdict === 'saved') {
+          setStored(hostChart);
           setDraft({ ...hostChart.charts });
           setUnknownSave(false);
           setLastSavedAt(
@@ -186,6 +187,15 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
           setMessage({ type: 'success', text: 'وصل الحفظ السابق، والتعديلات محفوظة' });
           return true;
         }
+        if (verdict === 'conflict') {
+          // Someone else changed the chart while our save was in the air. Keep the draft and stop.
+          setMessage({
+            type: 'error',
+            text: 'حد تاني عدّل مخطط الأسنان بعد آخر حفظ. تعديلاتك لسه على الشاشة ومش هنكتبها فوق تعديله - راجع الفرق قبل الحفظ.',
+          });
+          return false;
+        }
+        setStored(hostChart);
         setUnknownSave(false);
       } else if (classifySaveResult(check) === 'failed') {
         setMessage({ type: 'error', text: 'تعذر التحقق من الحفظ، أعد المحاولة' });
@@ -226,7 +236,7 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
       text: 'انقطع الاتصال أثناء الحفظ. مش متأكدين إذا وصل ولا لأ، وتعديلاتك لسه على الشاشة. أعد المحاولة.',
     });
     return false;
-  }, [pending, user, patientId, revision, unknownSave]);
+  }, [pending, user, patientId, revision, unknownSave, stored]);
 
   useEffect(() => {
     if (saveRef) saveRef.current = saveNow;

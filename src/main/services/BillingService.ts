@@ -216,6 +216,16 @@ export class BillingService {
    * Record a payment on an invoice
    * Requirements: 5.4, 5.5, 5.6
    */
+  /**
+   * The payment a request id already produced, if any. A client that never saw its answer asks
+   * this before trying again, so a landed payment is never recorded twice.
+   */
+  findPaymentByRequest(requestId: string): { payment: any; invoice: Invoice | null } | null {
+    const row = this.db.executeQueryOne<any>('SELECT * FROM payments WHERE request_id = ?', [requestId]);
+    if (!row) return null;
+    return { payment: row, invoice: this.getInvoice(row.invoice_id) };
+  }
+
   recordPayment(invoiceId: string, payment: PaymentInput, recordedBy: string, requestId?: string): Invoice {
     // Validate payment
     if (payment.amount <= 0) {

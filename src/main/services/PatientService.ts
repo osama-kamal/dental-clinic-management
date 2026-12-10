@@ -353,11 +353,7 @@ export class PatientService {
       );
     }
 
-    // The chart is created with the patient, so with nothing else on file it goes with them.
-    this.db.executeTransaction(() => {
-      this.db.executeUpdate('DELETE FROM dental_charts WHERE patient_id = ?', [id]);
-      this.db.executeUpdate('DELETE FROM patients WHERE id = ?', [id]);
-    });
+    this.db.executeUpdate('DELETE FROM patients WHERE id = ?', [id]);
     logger.info('Patient deleted', { patientId: id });
     return true;
   }
@@ -372,6 +368,7 @@ export class PatientService {
       { table: 'clinical_notes', label: 'ملاحظات إكلينيكية', singular: 'ملاحظة إكلينيكية' },
       { table: 'diagnoses', label: 'تشخيصات', singular: 'تشخيص' },
       { table: 'attachments', label: 'مرفقات', singular: 'مرفق' },
+      { table: 'dental_charts', label: 'رسومات أسنان', singular: 'رسم أسنان' },
       { table: 'recalls', label: 'متابعات', singular: 'متابعة' },
       { table: 'waiting_list', label: 'طلبات في قائمة الانتظار', singular: 'طلب في قائمة الانتظار' },
     ];

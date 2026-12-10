@@ -169,6 +169,48 @@ export class IpcClient {
     return this.invoke('appointments:cancel', appointmentId, reason);
   }
 
+  /** Move an appointment to a status (check-in, seated, no-show, ...). */
+  async setAppointmentStatus(appointmentId: string, status: string) {
+    const names = await this.patientNameMap();
+    return mapData(
+      await this.invoke('appointments:setStatus', appointmentId, status),
+      (a) => appointmentToUi(a, names)
+    );
+  }
+
+  // ==================== Visits ====================
+  /** Open the visit for an appointment (the patient is seated), or a walk-in. */
+  async openVisit(input: {
+    appointmentId?: string;
+    patientId?: string;
+    dentistId?: string;
+    chiefComplaint?: string;
+    createdBy: string;
+  }) {
+    return this.invoke('visits:open', input);
+  }
+
+  /** Close a visit and complete its appointment. */
+  async closeVisit(visitId: string, notes?: string) {
+    return this.invoke('visits:close', visitId, { notes });
+  }
+
+  async getVisit(visitId: string) {
+    return this.invoke('visits:get', visitId);
+  }
+
+  async getVisitByAppointment(appointmentId: string) {
+    return this.invoke('visits:getByAppointment', appointmentId);
+  }
+
+  async getVisitsByPatient(patientId: string) {
+    return this.invoke('visits:getByPatient', patientId);
+  }
+
+  async getOpenVisits() {
+    return this.invoke('visits:getOpen');
+  }
+
   async searchAppointments(searchQuery: any) {
     const names = await this.patientNameMap();
     const q: any = { ...searchQuery };

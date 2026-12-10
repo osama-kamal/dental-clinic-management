@@ -10,6 +10,7 @@ import { TreatmentService } from '../main/services/TreatmentService';
 import { BillingService } from '../main/services/BillingService';
 import { InventoryService } from '../main/services/InventoryService';
 import { DentalChartService } from '../main/services/DentalChartService';
+import { VisitService } from '../main/services/VisitService';
 import demoChart from './demoChart.json';
 import { __preload, __setWriteListener } from './shims/fs';
 import { loadFile, saveFileDebounced } from './persistence';
@@ -30,6 +31,8 @@ async function seed(db: DatabaseManager, auth: AuthService, demoPassword: string
   const admin = (await auth.createUser({ username: 'demo', password: demoPassword, firstName: 'Demo', lastName: 'Admin', role: 'Administrator' })).data!;
   const dentist = (await auth.createUser({ username: 'dr.hassan', password: demoPassword + 'd', firstName: 'Hassan', lastName: 'Mahmoud', role: 'Dentist' })).data!;
   const dentist2 = (await auth.createUser({ username: 'dr.mona', password: demoPassword + 'm', firstName: 'Mona', lastName: 'Adel', role: 'Dentist' })).data!;
+  // A front-desk account, so the demo can show what reception sees (read-only chart, no clinical actions).
+  await auth.createUser({ username: 'frontdesk', password: demoPassword + 'r', firstName: 'Sara', lastName: 'Fouad', role: 'Receptionist' });
 
   const people: Array<[string, string, string, string, string[]]> = [
     ['Ahmed', 'Samir', '1988-03-14', '0100 000 0001', ['Penicillin']],
@@ -51,9 +54,26 @@ async function seed(db: DatabaseManager, auth: AuthService, demoPassword: string
     return d;
   };
   const types = ['Checkup', 'Cleaning', 'Filling', 'Consultation'];
-  created.forEach((p, i) => {
-    appts.createAppointment({ patientId: p.id, dentistId: i % 2 ? dentist2.id : dentist.id, startTime: slot(i % 3, 9 + i), duration: 30, appointmentType: types[i % 4] }, admin.id);
-  });
+  // All of today, one patient an hour, so the day sheet has a real queue to show.
+  const booked = created.map((p, i) =>
+    appts.createAppointment(
+      {
+        patientId: p.id,
+        dentistId: i % 2 ? dentist2.id : dentist.id,
+        startTime: slot(0, 9 + i),
+        duration: 30,
+        appointmentType: types[i % 4],
+      },
+      admin.id
+    )
+  );
+
+  // The day in progress: one visit finished, one patient waiting, one in the chair.
+  const visits = new VisitService(db, appts);
+  const finished = visits.openVisit({ appointmentId: booked[0].id, createdBy: dentist.id });
+  visits.closeVisit(finished.id, { notes: 'حشوة كومبوزيت في الضرس العلوي الأيمن، والمريض مرتاح.' });
+  appts.setStatus(booked[1].id, 'Arrived');
+  visits.openVisit({ appointmentId: booked[2].id, chiefComplaint: 'ألم في الضرس السفلي', createdBy: dentist.id });
 
   const plan = treatments.createTreatmentPlan(created[0].id, [
     { code: 'D2391', description: 'Composite filling', estimatedCost: 900 },

@@ -31,7 +31,14 @@ interface Appointment {
   startTime: string;
   endTime: string;
   reason?: string;
-  status?: 'Scheduled' | 'Confirmed' | 'Completed' | 'Cancelled' | 'No-Show';
+  status?:
+    | 'Scheduled'
+    | 'Confirmed'
+    | 'Arrived'
+    | 'In Chair'
+    | 'Completed'
+    | 'Cancelled'
+    | 'No-Show';
 }
 
 interface AppointmentFormProps {
@@ -359,6 +366,8 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
                   >
                     <MenuItem value="Scheduled">Scheduled</MenuItem>
                     <MenuItem value="Confirmed">Confirmed</MenuItem>
+                    <MenuItem value="Arrived">Arrived</MenuItem>
+                    <MenuItem value="In Chair">In Chair</MenuItem>
                     <MenuItem value="Completed">Completed</MenuItem>
                     <MenuItem value="Cancelled">Cancelled</MenuItem>
                     <MenuItem value="No-Show">No-Show</MenuItem>

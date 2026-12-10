@@ -38,8 +38,8 @@ Each role sees only the sections its permissions allow in the sidebar, and the p
 
 ## Features
 
-- **Patient records:** personal details, medical history, allergies and current medications, emergency contact, clinical notes, and image and PDF attachments.
-- **Appointments:** day, week and month calendar, conflict detection, colour-coded statuses, and reminders for upcoming appointments.
+- **Patient records:** personal details, medical history, allergies and current medications, emergency contact, clinical notes, and image and PDF attachments. A visits tab keeps the clinical history: every session with its dentist, time, chief complaint and the notes written when it closed.
+- **Appointments and the day sheet:** day, week and month calendar, conflict detection, colour-coded statuses, and reminders for upcoming appointments. A "today" queue sits above the calendar with the one step each patient is due: check in on arrival, seat them (which opens the visit), close the visit when the dentist finishes, or mark a no-show. Every step is saved to the appointment, so the calendar and the dashboard counts follow.
 - **Dental chart (odontogram):** 32 teeth in FDI numbering, per-tooth condition (healthy, crown, filling, missing, implant) and affected surfaces, a docked tooth editor, explicit save with a revision number so one dentist cannot overwrite another's edit, and a read-only view for reception.
 - **Treatment plans:** treatment templates with prices, cost estimates, and status tracking per treatment.
 - **Billing:** invoices from completed treatments, payments (cash, card, cheque, insurance), discounts that need authorization above a threshold, and PDF export.
@@ -123,12 +123,14 @@ MIT, see `LICENSE.txt`.
 | --- | --- |
 | مدير النظام | كل حاجة: المرضى والمواعيد والعلاجات ومخطط الأسنان والفواتير والمخزون والتقارير |
 | طبيب أسنان | ملفات المرضى كاملة والملاحظات الإكلينيكية والمواعيد ومخطط الأسنان بالتعديل والحفظ، ومن غير فواتير |
-| موظف استقبال | المرضى ببياناتهم الأساسية والمواعيد والفواتير والمدفوعات، ومخطط الأسنان للعرض فقط |
+| موظف استقبال | المرضى ببياناتهم الأساسية والمواعيد وتسجيل الوصول والغياب والفواتير والمدفوعات، وسجل الزيارات ومخطط الأسنان للعرض فقط، ومن غير بدء أو إنهاء زيارة |
 
 ### المميزات
 
 - تسجيل كامل لبيانات المرضى، مع التاريخ المرضي والحساسية والأدوية وجهة اتصال للطوارئ والمرفقات.
 - تقويم مواعيد يومي وأسبوعي وشهري، مع كشف التعارض وحالات ملونة وتنبيه للمواعيد القريبة.
+- قائمة يوم للاستقبال فوق التقويم: تسجيل وصول المريض، بدء الزيارة لما يقعد على الكرسي، إنهاء الزيارة لما يخلص الدكتور، أو تسجيل إنه مش حضر. كل خطوة بتتحفظ على الموعد، فالتقويم وأرقام لوحة التحكم بيمشوا معاها.
+- سجل زيارات في ملف المريض: كل زيارة بتاريخها والطبيب اللي شافها والشكوى وملاحظات الإغلاق.
 - مخطط أسنان تفاعلي بترقيم FDI، وحالة لكل سن وأسطح مصابة، وحفظ يدوي بمراجعة، وقراءة فقط للاستقبال.
 - خطط علاج بأسعار وتقدير تكلفة، وفواتير ومدفوعات مع تصدير PDF.
 - مخزون بأرصدة وتنبيهات حد أدنى وسجل حركة، وتقارير مع تصدير PDF و CSV.

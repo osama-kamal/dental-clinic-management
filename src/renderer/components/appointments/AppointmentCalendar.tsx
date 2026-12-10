@@ -29,7 +29,14 @@ interface Appointment {
   appointmentDate: string;
   startTime: string;
   endTime: string;
-  status: 'Scheduled' | 'Confirmed' | 'Completed' | 'Cancelled' | 'No-Show';
+  status:
+    | 'Scheduled'
+    | 'Confirmed'
+    | 'Arrived'
+    | 'In Chair'
+    | 'Completed'
+    | 'Cancelled'
+    | 'No-Show';
   reason?: string;
 }
 
@@ -141,6 +148,10 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
         return '#2196f3'; // Blue
       case 'Confirmed':
         return '#4caf50'; // Green
+      case 'Arrived':
+        return '#f59e0b'; // Amber: in the waiting room
+      case 'In Chair':
+        return '#0f766e'; // Teal: seated, visit open
       case 'Completed':
         return '#9e9e9e'; // Gray
       case 'Cancelled':
@@ -450,7 +461,9 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
 
         {/* Status Legend */}
         <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
-          {(['Scheduled', 'Confirmed', 'Completed', 'Cancelled', 'No-Show'] as const).map(
+          {(
+            ['Scheduled', 'Confirmed', 'Arrived', 'In Chair', 'Completed', 'Cancelled', 'No-Show'] as const
+          ).map(
             (status) => (
               <Chip
                 key={status}

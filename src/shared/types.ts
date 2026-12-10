@@ -42,18 +42,62 @@ export interface Patient {
 }
 
 // Appointment types
-export type AppointmentStatus = 'Scheduled' | 'Confirmed' | 'Completed' | 'Cancelled';
+//
+// The status is the patient's journey through the chair: booked, confirmed by the
+// patient, arrived at the desk, seated, done. No-Show is the one that saves the
+// clinic money, so it is a status of its own rather than a kind of cancellation.
+export type AppointmentStatus =
+  | 'Scheduled'
+  | 'Confirmed'
+  | 'Arrived'
+  | 'In Chair'
+  | 'Completed'
+  | 'Cancelled'
+  | 'No-Show';
 
 export interface Appointment {
   id: string;
   patientId: string;
   dentistId: string;
+  /** Joined from the users table, for display. */
+  dentistName?: string;
   startTime: Date;
   duration: number; // minutes
   appointmentType: string;
   status: AppointmentStatus;
   notes?: string;
   cancellationReason?: string;
+  /** When the patient checked in at the desk. */
+  checkedInAt?: Date;
+  /** When the patient was seated and the visit opened. */
+  inChairAt?: Date;
+  /** When the visit was closed. */
+  completedAt?: Date;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// Visit types
+//
+// A visit is one clinical session: the thing that joins an appointment to the chart,
+// the treatments done in it and the invoice that follows. It is opened when the patient
+// is seated and closed when the dentist finishes.
+export type VisitStatus = 'Open' | 'Closed';
+
+export interface Visit {
+  id: string;
+  /** The appointment this visit came from, when the patient was booked. */
+  appointmentId?: string;
+  patientId: string;
+  dentistId: string;
+  /** Joined from the users table, for display. */
+  dentistName?: string;
+  status: VisitStatus;
+  startedAt: Date;
+  closedAt?: Date;
+  chiefComplaint?: string;
+  notes?: string;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;

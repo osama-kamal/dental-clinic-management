@@ -21,6 +21,22 @@ export interface AppointmentSearchQuery {
   pageSize?: number;
 }
 
+/** Every status the appointments table accepts, in the order the patient goes through them. */
+export const APPOINTMENT_STATUSES: AppointmentStatus[] = [
+  'Scheduled',
+  'Confirmed',
+  'Arrived',
+  'In Chair',
+  'Completed',
+  'Cancelled',
+  'No-Show',
+];
+
+/** A finished appointment is history: nothing may move it again. */
+const TERMINAL_STATUSES: AppointmentStatus[] = ['Completed', 'Cancelled', 'No-Show'];
+
+export type AppointmentUpdate = Partial<AppointmentInput> & { status?: AppointmentStatus };
+
 export interface AppointmentReminder {
   appointmentId: string;
   patientId: string;
@@ -110,7 +126,9 @@ export class AppointmentService {
   getAppointment(id: string): Appointment | null {
     try {
       const row = this.db.executeQueryOne<any>(
-        'SELECT * FROM appointments WHERE id = ?',
+        `SELECT a.*, u.first_name || ' ' || u.last_name AS dentist_name
+         FROM appointments a LEFT JOIN users u ON u.id = a.dentist_id
+         WHERE a.id = ?`,
         [id]
       );
 
@@ -129,7 +147,7 @@ export class AppointmentService {
    * Update an appointment
    * Requirements: 3.3, 3.9
    */
-  updateAppointment(id: string, data: Partial<AppointmentInput>): Appointment {
+  updateAppointment(id: string, data: AppointmentUpdate): Appointment {
     // Check if appointment exists
     const existing = this.getAppointment(id);
     if (!existing) {
@@ -189,6 +207,35 @@ export class AppointmentService {
         params.push(data.notes?.trim() || null);
       }
 
+      if (data.status !== undefined) {
+        const next = data.status;
+        if (!APPOINTMENT_STATUSES.includes(next)) {
+          throw new Error(`Unknown appointment status: ${next}`);
+        }
+        if (TERMINAL_STATUSES.includes(existing.status) && next !== existing.status) {
+          throw new Error(
+            `This appointment is already ${existing.status} and cannot be moved back to ${next}.`
+          );
+        }
+        updates.push('status = ?');
+        params.push(next);
+
+        // Stamp the step the first time it happens, so the day sheet keeps its times even
+        // if someone switches back and forth later.
+        if (next === 'Arrived' && !existing.checkedInAt) {
+          updates.push('checked_in_at = ?');
+          params.push(now);
+        }
+        if (next === 'In Chair' && !existing.inChairAt) {
+          updates.push('in_chair_at = ?');
+          params.push(now);
+        }
+        if (next === 'Completed' && !existing.completedAt) {
+          updates.push('completed_at = ?');
+          params.push(now);
+        }
+      }
+
       updates.push('updated_at = ?');
       params.push(now);
 
@@ -210,6 +257,14 @@ export class AppointmentService {
       logger.error('Failed to update appointment', { error, id, data });
       throw error;
     }
+  }
+
+  /**
+   * Move an appointment to a status and return the saved record.
+   * Used by the front desk (check-in, no-show) and by the visit flow (seated, completed).
+   */
+  setStatus(id: string, status: AppointmentStatus): Appointment {
+    return this.updateAppointment(id, { status });
   }
 
   /**
@@ -254,9 +309,10 @@ export class AppointmentService {
   getAppointmentsByDateRange(start: Date, end: Date): Appointment[] {
     try {
       const rows = this.db.executeQuery<any>(
-        `SELECT * FROM appointments 
-         WHERE start_time >= ? AND start_time <= ?
-         ORDER BY start_time`,
+        `SELECT a.*, u.first_name || ' ' || u.last_name AS dentist_name
+         FROM appointments a LEFT JOIN users u ON u.id = a.dentist_id
+         WHERE a.start_time >= ? AND a.start_time <= ?
+         ORDER BY a.start_time`,
         [start.toISOString(), end.toISOString()]
       );
 
@@ -425,12 +481,16 @@ export class AppointmentService {
       id: row.id,
       patientId: row.patient_id,
       dentistId: row.dentist_id,
+      dentistName: row.dentist_name || undefined,
       startTime: new Date(row.start_time),
       duration: row.duration,
       appointmentType: row.appointment_type,
       status: row.status as AppointmentStatus,
       notes: row.notes || undefined,
       cancellationReason: row.cancellation_reason || undefined,
+      checkedInAt: row.checked_in_at ? new Date(row.checked_in_at) : undefined,
+      inChairAt: row.in_chair_at ? new Date(row.in_chair_at) : undefined,
+      completedAt: row.completed_at ? new Date(row.completed_at) : undefined,
       createdBy: row.created_by,
       createdAt: new Date(row.created_at),
       updatedAt: new Date(row.updated_at),

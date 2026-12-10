@@ -5,6 +5,7 @@ import { ipcClient } from '../../api/ipcClient';
 import { formatAgeAndDate } from '../../utils/format';
 import { PatientForm } from './PatientForm';
 import { ConfirmLeaveDialog } from './ConfirmLeaveDialog';
+import { VisitsPanel } from './VisitsPanel';
 import { G } from '../../theme/green';
 
 // Loaded only when the dental chart tab is opened (the chart library is large).
@@ -260,6 +261,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
       >
         <Tab label="نظرة عامة" />
         <Tab label="مخطط الأسنان" />
+        <Tab label="الزيارات" />
       </Tabs>
 
       <Box sx={{ pt: 1.75 }}>
@@ -277,6 +279,13 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
               saveRef={chartSaveRef}
             />
           </Suspense>
+        )}
+
+        {tab === 2 && (
+          <VisitsPanel
+            patientId={record.id}
+            patientName={`${record.firstName} ${record.lastName}`.trim()}
+          />
         )}
 
         {tab === 0 && (

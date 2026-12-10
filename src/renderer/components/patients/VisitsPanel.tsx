@@ -1,0 +1,266 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Paper,
+  TextField,
+  Typography,
+} from '@mui/material';
+import { Add, CheckCircle } from '@mui/icons-material';
+import { ipcClient } from '../../api/ipcClient';
+import { useAuth } from '../../context/AuthContext';
+import { G } from '../../theme/green';
+import { formatArabicDate, formatArabicTime } from '../../utils/format';
+
+interface VisitRow {
+  id: string;
+  appointmentId?: string;
+  dentistName?: string;
+  status: 'Open' | 'Closed';
+  startedAt: string;
+  closedAt?: string;
+  chiefComplaint?: string;
+  notes?: string;
+}
+
+interface VisitsPanelProps {
+  patientId: string;
+  /** The patient's name, for the confirm dialog. */
+  patientName: string;
+}
+
+/**
+ * "الزيارات" tab of the patient file: every clinical session this patient had, newest
+ * first, with who saw them, what they came for and what was recorded when it closed.
+ * The front desk sees the same list read-only; only a dentist can open or close a visit.
+ */
+export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName }) => {
+  const { user, hasPermission } = useAuth();
+  const canChart = hasPermission('treatments:write');
+
+  const [visits, setVisits] = useState<VisitRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [closing, setClosing] = useState<VisitRow | null>(null);
+  const [notes, setNotes] = useState('');
+  const [complaint, setComplaint] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const res = await ipcClient.getVisitsByPatient(patientId);
+    if (res.success && Array.isArray(res.data)) {
+      setVisits(res.data as VisitRow[]);
+      setError('');
+    } else {
+      setError(res.error || 'تعذر تحميل الزيارات');
+    }
+    setLoading(false);
+  }, [patientId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const openWalkIn = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await ipcClient.openVisit({
+        patientId,
+        dentistId: user?.id,
+        chiefComplaint: complaint.trim() || undefined,
+        createdBy: user?.id || '',
+      });
+      if (!res.success) {
+        setError(res.error || 'تعذر بدء الزيارة');
+        return;
+      }
+      setComplaint('');
+      setNotice('بدأت زيارة جديدة');
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmClose = async () => {
+    if (!closing) return;
+    setBusy(true);
+    try {
+      const res = await ipcClient.closeVisit(closing.id, notes.trim() || undefined);
+      if (!res.success) {
+        setError(res.error || 'تعذر إنهاء الزيارة');
+        return;
+      }
+      setClosing(null);
+      setNotes('');
+      setNotice('انتهت الزيارة');
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Box>
+      <Paper
+        sx={{
+          border: `1px solid ${G.border}`,
+          borderRadius: '14px',
+          boxShadow: '0 1px 2px rgba(15,23,42,.04)',
+          overflow: 'hidden',
+        }}
+      >
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+            flexWrap: 'wrap',
+            px: 2,
+            py: 1.25,
+            borderBottom: `1px solid ${G.border}`,
+          }}
+        >
+          <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>الزيارات</Typography>
+          <Typography sx={{ fontSize: 11.5, color: G.textSecondary }}>
+            {visits.length ? `${visits.length} زيارة مسجلة` : 'سجل الكشف لكل زيارة'}
+          </Typography>
+          {canChart && (
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<Add fontSize="small" />}
+              disabled={busy}
+              onClick={openWalkIn}
+              sx={{ marginInlineStart: 'auto', bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
+            >
+              زيارة بدون موعد
+            </Button>
+          )}
+        </Box>
+
+        {error && (
+          <Alert severity="error" sx={{ borderRadius: 0 }} onClose={() => setError('')}>
+            {error}
+          </Alert>
+        )}
+        {notice && !error && (
+          <Alert severity="success" sx={{ borderRadius: 0 }} onClose={() => setNotice('')}>
+            {notice}
+          </Alert>
+        )}
+
+        {loading ? (
+          <Box sx={{ p: 4, textAlign: 'center' }}>
+            <CircularProgress size={24} />
+          </Box>
+        ) : visits.length === 0 ? (
+          <Box sx={{ p: 3, textAlign: 'center', fontSize: 12.5, color: G.textSecondary, fontWeight: 500 }}>
+            لا توجد زيارات مسجلة لهذا المريض بعد.
+          </Box>
+        ) : (
+          visits.map((v, index) => (
+            <Box
+              key={v.id}
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', md: '150px 1fr 110px auto' },
+                gap: { xs: 0.5, md: 1.5 },
+                alignItems: 'center',
+                px: 2,
+                py: 1.2,
+                borderTop: index === 0 ? 0 : `1px solid ${G.borderSoft}`,
+              }}
+            >
+              <Box>
+                <Typography sx={{ fontSize: 12.5, fontWeight: 600 }}>{formatArabicDate(v.startedAt)}</Typography>
+                <Typography sx={{ fontSize: 11, color: G.textMuted }}>
+                  {formatArabicTime(v.startedAt)}
+                  {v.closedAt ? ` — ${formatArabicTime(v.closedAt)}` : ''}
+                </Typography>
+              </Box>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography sx={{ fontSize: 12.5, fontWeight: 600 }}>
+                  {v.chiefComplaint || 'كشف'}
+                </Typography>
+                {v.notes ? (
+                  <Typography sx={{ fontSize: 11.5, color: G.textSecondary }}>{v.notes}</Typography>
+                ) : null}
+              </Box>
+              <Typography sx={{ fontSize: 11.5, color: G.textSecondary }} noWrap>
+                {v.dentistName || ''}
+              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, justifySelf: { xs: 'start', md: 'end' } }}>
+                <Chip
+                  size="small"
+                  label={v.status === 'Open' ? 'مفتوحة' : 'منتهية'}
+                  sx={{
+                    height: 24,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    bgcolor: v.status === 'Open' ? '#e6f4f1' : G.pageAlt,
+                    color: v.status === 'Open' ? '#0f766e' : G.textSecondary,
+                  }}
+                />
+                {v.status === 'Open' && canChart && (
+                  <Button
+                    size="small"
+                    variant="contained"
+                    startIcon={<CheckCircle fontSize="small" />}
+                    disabled={busy}
+                    onClick={() => {
+                      setClosing(v);
+                      setNotes('');
+                    }}
+                    sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
+                  >
+                    إنهاء
+                  </Button>
+                )}
+              </Box>
+            </Box>
+          ))
+        )}
+      </Paper>
+
+      <Dialog open={!!closing} onClose={() => setClosing(null)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontSize: 16, fontWeight: 700 }}>إنهاء زيارة {patientName}</DialogTitle>
+        <DialogContent>
+          <TextField
+            fullWidth
+            multiline
+            minRows={3}
+            label="ملاحظات الزيارة"
+            placeholder="ما تم في الزيارة..."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setClosing(null)} sx={{ color: G.textSecondary }}>
+            رجوع
+          </Button>
+          <Button
+            variant="contained"
+            onClick={confirmClose}
+            disabled={busy}
+            sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
+          >
+            إنهاء الزيارة
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+};

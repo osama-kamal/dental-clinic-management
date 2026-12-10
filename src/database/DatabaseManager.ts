@@ -431,6 +431,82 @@ export class DatabaseManager {
           `);
         },
       },
+      {
+        version: 4,
+        up: (db: SqlJsDatabase) => {
+          // The appointment status now follows the patient through the chair: booked,
+          // confirmed, arrived, seated, completed, plus no-show. SQLite cannot widen a
+          // CHECK constraint in place, so the table is rebuilt with the same columns
+          // (and the three check-in timestamps) and the rows are copied over.
+          db.run(`
+            CREATE TABLE appointments_v4 (
+              id TEXT PRIMARY KEY,
+              patient_id TEXT NOT NULL,
+              dentist_id TEXT NOT NULL,
+              start_time TEXT NOT NULL,
+              duration INTEGER NOT NULL,
+              appointment_type TEXT NOT NULL,
+              status TEXT NOT NULL CHECK(status IN ('Scheduled', 'Confirmed', 'Arrived', 'In Chair', 'Completed', 'Cancelled', 'No-Show')),
+              notes TEXT,
+              cancellation_reason TEXT,
+              checked_in_at TEXT,
+              in_chair_at TEXT,
+              completed_at TEXT,
+              created_by TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              FOREIGN KEY (patient_id) REFERENCES patients(id),
+              FOREIGN KEY (dentist_id) REFERENCES users(id),
+              FOREIGN KEY (created_by) REFERENCES users(id)
+            );
+
+            INSERT INTO appointments_v4 (
+              id, patient_id, dentist_id, start_time, duration, appointment_type, status,
+              notes, cancellation_reason, checked_in_at, in_chair_at, completed_at,
+              created_by, created_at, updated_at
+            )
+            SELECT
+              id, patient_id, dentist_id, start_time, duration, appointment_type, status,
+              notes, cancellation_reason, NULL, NULL, NULL,
+              created_by, created_at, updated_at
+            FROM appointments;
+
+            DROP TABLE appointments;
+            ALTER TABLE appointments_v4 RENAME TO appointments;
+
+            CREATE INDEX IF NOT EXISTS idx_appointments_patient ON appointments(patient_id);
+            CREATE INDEX IF NOT EXISTS idx_appointments_dentist_time ON appointments(dentist_id, start_time);
+            CREATE INDEX IF NOT EXISTS idx_appointments_date ON appointments(start_time);
+          `);
+
+          // One row per clinical session. The appointment is optional (a walk-in visit has
+          // none) and unique (one appointment opens one visit).
+          db.run(`
+            CREATE TABLE IF NOT EXISTS visits (
+              id TEXT PRIMARY KEY,
+              appointment_id TEXT UNIQUE,
+              patient_id TEXT NOT NULL,
+              dentist_id TEXT NOT NULL,
+              status TEXT NOT NULL CHECK(status IN ('Open', 'Closed')),
+              started_at TEXT NOT NULL,
+              closed_at TEXT,
+              chief_complaint TEXT,
+              notes TEXT,
+              created_by TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              FOREIGN KEY (appointment_id) REFERENCES appointments(id),
+              FOREIGN KEY (patient_id) REFERENCES patients(id),
+              FOREIGN KEY (dentist_id) REFERENCES users(id),
+              FOREIGN KEY (created_by) REFERENCES users(id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_visits_patient ON visits(patient_id);
+            CREATE INDEX IF NOT EXISTS idx_visits_appointment ON visits(appointment_id);
+            CREATE INDEX IF NOT EXISTS idx_visits_status ON visits(status);
+          `);
+        },
+      },
     ];
   }
 

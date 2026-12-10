@@ -9,6 +9,7 @@ import { InventoryService } from '../services/InventoryService';
 import { ReportService } from '../services/ReportService';
 import { ClinicalNotesService } from '../services/ClinicalNotesService';
 import { DentalChartService } from '../services/DentalChartService';
+import { VisitService } from '../services/VisitService';
 import { logger } from '../utils/logger';
 
 /**
@@ -43,6 +44,7 @@ export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): 
   const reportService = new ReportService(dbManager);
   const clinicalNotesService = new ClinicalNotesService(dbManager);
   const dentalChartService = new DentalChartService(dbManager);
+  const visitService = new VisitService(dbManager, appointmentService);
 
   // Health check handlers
   ipcMain.handle('app:health', async () => {
@@ -193,6 +195,16 @@ export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): 
     } catch (error) {
       logger.error('Update appointment failed', { error });
       return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('appointments:setStatus', async (event, appointmentId: string, status: string) => {
+    try {
+      const appointment = appointmentService.setStatus(appointmentId, status as any);
+      return { success: true, data: appointment };
+    } catch (error) {
+      logger.error('Set appointment status failed', { error, appointmentId, status });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
 
@@ -702,6 +714,66 @@ export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): 
       return { success: true, data: result };
     } catch (error) {
       logger.error('Delete attachment failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  // ==================== Visit Handlers ====================
+  // A visit is one clinical session: it opens when the patient is seated and closes when
+  // the dentist finishes. The appointment follows it, so the day sheet and the patient
+  // history never disagree.
+  ipcMain.handle('visits:open', async (event, input: any) => {
+    try {
+      const visit = visitService.openVisit(input || {});
+      return { success: true, data: visit };
+    } catch (error) {
+      logger.error('Open visit failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('visits:close', async (event, visitId: string, input: any) => {
+    try {
+      const visit = visitService.closeVisit(visitId, input || {});
+      return { success: true, data: visit };
+    } catch (error) {
+      logger.error('Close visit failed', { error, visitId });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('visits:get', async (event, visitId: string) => {
+    try {
+      return { success: true, data: visitService.getVisit(visitId) };
+    } catch (error) {
+      logger.error('Get visit failed', { error, visitId });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('visits:getByAppointment', async (event, appointmentId: string) => {
+    try {
+      return { success: true, data: visitService.getVisitByAppointment(appointmentId) };
+    } catch (error) {
+      logger.error('Get visit by appointment failed', { error, appointmentId });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('visits:getByPatient', async (event, patientId: string) => {
+    try {
+      return { success: true, data: visitService.getVisitsByPatient(patientId) };
+    } catch (error) {
+      logger.error('Get visits by patient failed', { error, patientId });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('visits:getOpen', async () => {
+    try {
+      return { success: true, data: visitService.getOpenVisits() };
+    } catch (error) {
+      logger.error('Get open visits failed', { error });
       return { success: false, error: String(error) };
     }
   });

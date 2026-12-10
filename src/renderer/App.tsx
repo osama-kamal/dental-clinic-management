@@ -7,6 +7,7 @@ import { AppShell } from './components/layout/AppShell';
 import { PatientList } from './components/patients/PatientList';
 import { AppointmentCalendar } from './components/appointments/AppointmentCalendar';
 import { AppointmentForm } from './components/appointments/AppointmentForm';
+import { TodayQueue } from './components/appointments/TodayQueue';
 import { TreatmentList } from './components/treatments/TreatmentList';
 import { ToothChartExample } from './components/treatments/ToothChartExample';
 import { InvoiceList } from './components/billing/InvoiceList';
@@ -47,17 +48,20 @@ const Appointments = () => {
   }
 
   return (
-    <AppointmentCalendar
-      key={refreshKey}
-      onAddAppointment={() => {
-        setEditing(null);
-        setFormOpen(true);
-      }}
-      onAppointmentClick={(apt) => {
-        setEditing(apt);
-        setFormOpen(true);
-      }}
-    />
+    <Box>
+      <TodayQueue refreshKey={refreshKey} onChanged={() => setRefreshKey((k) => k + 1)} />
+      <AppointmentCalendar
+        key={refreshKey}
+        onAddAppointment={() => {
+          setEditing(null);
+          setFormOpen(true);
+        }}
+        onAppointmentClick={(apt) => {
+          setEditing(apt);
+          setFormOpen(true);
+        }}
+      />
+    </Box>
   );
 };
 

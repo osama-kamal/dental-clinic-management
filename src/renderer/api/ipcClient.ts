@@ -255,6 +255,28 @@ export class IpcClient {
     return this.invoke('treatments:getByPatient', patientId);
   }
 
+  // ==================== Diagnoses ====================
+
+  async createDiagnosis(patientId: string, input: any, diagnosedBy: string) {
+    return this.invoke('diagnoses:create', patientId, input, diagnosedBy);
+  }
+
+  async getDiagnosesByPatient(patientId: string) {
+    return this.invoke('diagnoses:getByPatient', patientId);
+  }
+
+  async getDiagnosesByVisit(visitId: string) {
+    return this.invoke('diagnoses:getByVisit', visitId);
+  }
+
+  async getDiagnosesByTooth(patientId: string, toothNumber: number) {
+    return this.invoke('diagnoses:getByTooth', patientId, toothNumber);
+  }
+
+  async deleteDiagnosis(id: string) {
+    return this.invoke('diagnoses:delete', id);
+  }
+
   /** Record treatments in the visit they were done in; they join the patient's plan. */
   async addTreatmentsToVisit(visitId: string, treatments: any[], createdBy: string) {
     return this.invoke('treatments:addToVisit', visitId, treatments, createdBy);

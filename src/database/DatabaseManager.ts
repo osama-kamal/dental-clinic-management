@@ -527,6 +527,34 @@ export class DatabaseManager {
           `);
         },
       },
+      {
+        version: 6,
+        up: (db: SqlJsDatabase) => {
+          // A diagnosis is what the dentist found: on a tooth, during a visit, or both.
+          // It is the clinical record behind the chart and the plan, kept as its own list so
+          // it can be read and printed for the patient.
+          db.run(`
+            CREATE TABLE IF NOT EXISTS diagnoses (
+              id TEXT PRIMARY KEY,
+              patient_id TEXT NOT NULL,
+              visit_id TEXT,
+              tooth_number INTEGER,
+              title TEXT NOT NULL,
+              details TEXT,
+              severity TEXT CHECK(severity IN ('Mild', 'Moderate', 'Severe')),
+              diagnosed_by TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              FOREIGN KEY (patient_id) REFERENCES patients(id),
+              FOREIGN KEY (visit_id) REFERENCES visits(id),
+              FOREIGN KEY (diagnosed_by) REFERENCES users(id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_diagnoses_patient ON diagnoses(patient_id);
+            CREATE INDEX IF NOT EXISTS idx_diagnoses_visit ON diagnoses(visit_id);
+            CREATE INDEX IF NOT EXISTS idx_diagnoses_tooth ON diagnoses(patient_id, tooth_number);
+          `);
+        },
+      },
     ];
   }
 

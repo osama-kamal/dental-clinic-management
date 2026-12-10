@@ -7,6 +7,7 @@ import { PatientForm } from './PatientForm';
 import { ConfirmLeaveDialog } from './ConfirmLeaveDialog';
 import { VisitsPanel } from './VisitsPanel';
 import { TreatmentsPlanPanel } from './TreatmentsPlanPanel';
+import { DiagnosesPanel } from './DiagnosesPanel';
 import { G } from '../../theme/green';
 
 // Loaded only when the dental chart tab is opened (the chart library is large).
@@ -264,6 +265,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
         <Tab label="مخطط الأسنان" />
         <Tab label="الزيارات" />
         <Tab label="الخطة العلاجية" />
+        <Tab label="التشخيصات" />
       </Tabs>
 
       <Box sx={{ pt: 1.75 }}>
@@ -291,6 +293,13 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
         )}
 
         {tab === 3 && <TreatmentsPlanPanel patientId={record.id} />}
+
+        {tab === 4 && (
+          <DiagnosesPanel
+            patientId={record.id}
+            patientName={`${record.firstName} ${record.lastName}`.trim()}
+          />
+        )}
 
         {tab === 0 && (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1.55fr 1fr' }, gap: '14px', alignItems: 'start' }}>

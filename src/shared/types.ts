@@ -85,6 +85,25 @@ export interface Appointment {
 // is seated and closed when the dentist finishes.
 export type VisitStatus = 'Open' | 'Closed';
 
+export type DiagnosisSeverity = 'Mild' | 'Moderate' | 'Severe';
+
+/** What the dentist found: on a tooth, during a visit, or both. */
+export interface Diagnosis {
+  id: string;
+  patientId: string;
+  visitId?: string;
+  /** FDI tooth number, when the finding is on a tooth. */
+  toothNumber?: number;
+  title: string;
+  details?: string;
+  severity?: DiagnosisSeverity;
+  diagnosedBy: string;
+  /** Joined from the users table, for display. */
+  dentistName?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface Visit {
   id: string;
   /** The appointment this visit came from, when the patient was booked. */

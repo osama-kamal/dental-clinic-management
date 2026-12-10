@@ -7,6 +7,7 @@ import { AuthService } from '../main/services/AuthService';
 import { PatientService } from '../main/services/PatientService';
 import { AppointmentService } from '../main/services/AppointmentService';
 import { TreatmentService } from '../main/services/TreatmentService';
+import { DiagnosisService } from '../main/services/DiagnosisService';
 import { BillingService } from '../main/services/BillingService';
 import { InventoryService } from '../main/services/InventoryService';
 import { DentalChartService } from '../main/services/DentalChartService';
@@ -83,6 +84,12 @@ async function seed(db: DatabaseManager, auth: AuthService, demoPassword: string
     chiefComplaint: 'ألم في الضرس السفلي',
     createdBy: dentist.id,
   });
+  const diagnoses = new DiagnosisService(db);
+  diagnoses.createDiagnosis(
+    created[2].id,
+    { visitId: inChair.id, toothNumber: 46, title: 'التهاب لب', severity: 'Severe', details: 'ألم مستمر مع البرد' },
+    dentist.id
+  );
   treatments.addTreatmentsToVisit(
     inChair.id,
     [{ code: 'T46', description: 'علاج عصب', estimatedCost: 1800, toothNumber: 46 }],

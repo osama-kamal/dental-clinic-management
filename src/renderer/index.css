@@ -131,3 +131,23 @@ code {
   flex: 1 1 240px;
   min-width: 220px;
 }
+
+/* Diagnosis sheet: printing shows only the sheet, not the app around it. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .diagnoses-print,
+  .diagnoses-print * {
+    visibility: visible;
+  }
+  .diagnoses-print {
+    display: block !important;
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0;
+    width: 100%;
+    padding: 24px;
+    color: #111;
+  }
+}

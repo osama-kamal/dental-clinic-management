@@ -4,6 +4,7 @@ import { AuthService } from '../services/AuthService';
 import { PatientService } from '../services/PatientService';
 import { AppointmentService } from '../services/AppointmentService';
 import { TreatmentService } from '../services/TreatmentService';
+import { DiagnosisService } from '../services/DiagnosisService';
 import { BillingService } from '../services/BillingService';
 import { InventoryService } from '../services/InventoryService';
 import { ReportService } from '../services/ReportService';
@@ -39,6 +40,7 @@ export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): 
   const patientService = new PatientService(dbManager);
   const appointmentService = new AppointmentService(dbManager);
   const treatmentService = new TreatmentService(dbManager);
+  const diagnosisService = new DiagnosisService(dbManager);
   const billingService = new BillingService(dbManager);
   const inventoryService = new InventoryService(dbManager);
   const reportService = new ReportService(dbManager);
@@ -319,6 +321,52 @@ export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): 
       return { success: true, data };
     } catch (error) {
       logger.error('Get treatments by patient failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('diagnoses:create', async (event, patientId: string, input: any, diagnosedBy: string) => {
+    try {
+      const diagnosis = diagnosisService.createDiagnosis(patientId, input, diagnosedBy);
+      return { success: true, data: diagnosis };
+    } catch (error) {
+      logger.error('Create diagnosis failed', { error, patientId });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('diagnoses:getByPatient', async (event, patientId: string) => {
+    try {
+      return { success: true, data: diagnosisService.getByPatient(patientId) };
+    } catch (error) {
+      logger.error('Get diagnoses failed', { error, patientId });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('diagnoses:getByVisit', async (event, visitId: string) => {
+    try {
+      return { success: true, data: diagnosisService.getByVisit(visitId) };
+    } catch (error) {
+      logger.error('Get visit diagnoses failed', { error, visitId });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('diagnoses:getByTooth', async (event, patientId: string, toothNumber: number) => {
+    try {
+      return { success: true, data: diagnosisService.getByTooth(patientId, toothNumber) };
+    } catch (error) {
+      logger.error('Get tooth diagnoses failed', { error, patientId, toothNumber });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('diagnoses:delete', async (event, id: string) => {
+    try {
+      return { success: diagnosisService.deleteDiagnosis(id) };
+    } catch (error) {
+      logger.error('Delete diagnosis failed', { error, id });
       return { success: false, error: String(error) };
     }
   });

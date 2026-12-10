@@ -14,7 +14,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { Add, CheckCircle, MedicalServices } from '@mui/icons-material';
+import { Add, CheckCircle, MedicalServices, ReportProblem } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { useAuth } from '../../context/AuthContext';
 import { G } from '../../theme/green';
@@ -41,6 +41,7 @@ interface VisitTreatment {
 }
 
 const TREATMENT_TYPES = ['حشو', 'تنظيف', 'خلع', 'علاج عصب', 'تركيب تاج', 'كشف'];
+const DIAGNOSIS_TYPES = ['تسوس', 'التهاب لب', 'التهاب لثة', 'خراج', 'كسر في السن', 'فقد سن'];
 
 interface VisitsPanelProps {
   patientId: string;
@@ -75,6 +76,12 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
   const [stockItems, setStockItems] = useState<any[]>([]);
   const [stockItemId, setStockItemId] = useState('');
   const [stockQty, setStockQty] = useState('1');
+  const [diagnosing, setDiagnosing] = useState<VisitRow | null>(null);
+  const [diagnosisTitle, setDiagnosisTitle] = useState(DIAGNOSIS_TYPES[0]);
+  const [diagnosisTooth, setDiagnosisTooth] = useState('');
+  const [diagnosisSeverity, setDiagnosisSeverity] = useState('');
+  const [diagnosisDetails, setDiagnosisDetails] = useState('');
+  const [diagnosisError, setDiagnosisError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -144,6 +151,47 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
       setNotes('');
       setNotice('انتهت الزيارة');
       await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openDiagnosis = (visit: VisitRow) => {
+    setDiagnosing(visit);
+    setDiagnosisTitle(DIAGNOSIS_TYPES[0]);
+    setDiagnosisTooth('');
+    setDiagnosisSeverity('');
+    setDiagnosisDetails('');
+    setDiagnosisError('');
+  };
+
+  const saveDiagnosis = async () => {
+    if (!diagnosing) return;
+    const parsedTooth = diagnosisTooth.trim() ? Number(diagnosisTooth) : undefined;
+    if (parsedTooth !== undefined && (!Number.isInteger(parsedTooth) || parsedTooth < 11 || parsedTooth > 48)) {
+      setDiagnosisError('رقم السن بين 11 و 48');
+      return;
+    }
+    setBusy(true);
+    setDiagnosisError('');
+    try {
+      const res = await ipcClient.createDiagnosis(
+        patientId,
+        {
+          visitId: diagnosing.id,
+          title: diagnosisTitle,
+          toothNumber: parsedTooth,
+          severity: diagnosisSeverity || undefined,
+          details: diagnosisDetails.trim() || undefined,
+        },
+        user?.id || ''
+      );
+      if (!res.success) {
+        setDiagnosisError(res.error || 'تعذر تسجيل التشخيص');
+        return;
+      }
+      setDiagnosing(null);
+      setNotice('تم تسجيل التشخيص في الزيارة');
     } finally {
       setBusy(false);
     }
@@ -329,6 +377,18 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
                   <Button
                     size="small"
                     variant="outlined"
+                    startIcon={<ReportProblem fontSize="small" />}
+                    disabled={busy}
+                    onClick={() => openDiagnosis(v)}
+                    sx={{ borderColor: G.border, color: G.text, '&:hover': { borderColor: G.borderStrong, bgcolor: G.pageAlt } }}
+                  >
+                    تشخيص
+                  </Button>
+                )}
+                {v.status === 'Open' && canChart && (
+                  <Button
+                    size="small"
+                    variant="outlined"
                     startIcon={<MedicalServices fontSize="small" />}
                     disabled={busy}
                     onClick={() => openAddTreatment(v)}
@@ -383,6 +443,77 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
             sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
           >
             إنهاء الزيارة
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!diagnosing} onClose={() => setDiagnosing(null)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontSize: 16, fontWeight: 700 }}>تشخيص في الزيارة</DialogTitle>
+        <DialogContent>
+          {diagnosisError && (
+            <Alert severity="error" sx={{ mb: 1.5 }}>
+              {diagnosisError}
+            </Alert>
+          )}
+          <TextField
+            select
+            fullWidth
+            label="التشخيص"
+            value={diagnosisTitle}
+            onChange={(e) => setDiagnosisTitle(e.target.value)}
+            sx={{ mb: 1.5 }}
+          >
+            {DIAGNOSIS_TYPES.map((type) => (
+              <MenuItem key={type} value={type}>
+                {type}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Box sx={{ display: 'flex', gap: 1.5 }}>
+            <TextField
+              label="رقم السن"
+              placeholder="مثال: 24"
+              value={diagnosisTooth}
+              onChange={(e) => setDiagnosisTooth(e.target.value.replace(/[^0-9]/g, ''))}
+              sx={{ flex: 1 }}
+              inputProps={{ dir: 'ltr' }}
+            />
+            <TextField
+              select
+              label="الشدة"
+              value={diagnosisSeverity}
+              onChange={(e) => setDiagnosisSeverity(e.target.value)}
+              sx={{ flex: 1 }}
+            >
+              <MenuItem value="">
+                <em>غير محددة</em>
+              </MenuItem>
+              <MenuItem value="Mild">بسيط</MenuItem>
+              <MenuItem value="Moderate">متوسط</MenuItem>
+              <MenuItem value="Severe">شديد</MenuItem>
+            </TextField>
+          </Box>
+          <TextField
+            fullWidth
+            multiline
+            minRows={2}
+            label="تفاصيل"
+            value={diagnosisDetails}
+            onChange={(e) => setDiagnosisDetails(e.target.value)}
+            sx={{ mt: 1.5 }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setDiagnosing(null)} sx={{ color: G.textSecondary }}>
+            رجوع
+          </Button>
+          <Button
+            variant="contained"
+            onClick={saveDiagnosis}
+            disabled={busy}
+            sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
+          >
+            حفظ التشخيص
           </Button>
         </DialogActions>
       </Dialog>

@@ -86,7 +86,12 @@ export class DatabaseManager {
       // sql.js resets connection pragmas on export(): without this, foreign keys silently turn OFF after the first save
       this.db.run('PRAGMA foreign_keys = ON');
       const buffer = Buffer.from(data);
-      fs.writeFileSync(this.dbPath, buffer);
+      // Write to a sibling file and rename over the database. rename() is atomic on the same
+      // filesystem, so a crash or a power cut mid-write leaves either the old file or the new
+      // one, never a half-written database.
+      const tempPath = `${this.dbPath}.tmp`;
+      fs.writeFileSync(tempPath, buffer);
+      fs.renameSync(tempPath, this.dbPath);
     } catch (error) {
       logger.error('Failed to save database', { error });
       throw error;
@@ -688,6 +693,75 @@ export class DatabaseManager {
       logger.error('Transaction failed and was rolled back', { error });
       throw error;
     }
+  }
+
+  /** Where this database lives on disk. */
+  getDatabasePath(): string {
+    return this.dbPath;
+  }
+
+  /** Write the current state to disk now, without waiting for the next write. */
+  saveNow(): void {
+    this.saveDatabase();
+  }
+
+  /**
+   * Check that a file is a clinic database before it is put in place of the live one.
+   *
+   * A backup that cannot be opened, or that has none of the tables this app owns, is not a
+   * backup, and finding that out after the restore is too late.
+   */
+  async validateDatabaseFile(filePath: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      if (!fs.existsSync(filePath)) {
+        return { ok: false, error: 'الملف غير موجود' };
+      }
+      const buffer = fs.readFileSync(filePath);
+      if (buffer.length === 0) {
+        return { ok: false, error: 'الملف فاضي' };
+      }
+      const probe = new this.SQL.Database(buffer);
+      const result = probe.exec("SELECT name FROM sqlite_master WHERE type='table'");
+      probe.close();
+      const tables = new Set<string>(
+        result.length > 0 ? (result[0].values as any[][]).map((row) => String(row[0])) : []
+      );
+      const required = ['patients', 'users', 'appointments'];
+      const missing = required.filter((table) => !tables.has(table));
+      if (missing.length > 0) {
+        return { ok: false, error: 'الملف مش قاعدة بيانات العيادة' };
+      }
+      return { ok: true };
+    } catch (error) {
+      logger.error('Database file validation failed', { filePath, error });
+      return { ok: false, error: 'الملف تالف أو مش مقروء' };
+    }
+  }
+
+  /**
+   * Put a backup file in place of the live database and load it.
+   *
+   * The caller validates the file first; this only swaps it in. The in-memory copy is replaced
+   * so the running app reads the restored data immediately, without a restart.
+   */
+  async restoreFromFile(filePath: string): Promise<void> {
+    if (!this.db) {
+      throw new Error('Database not initialized');
+    }
+
+    const buffer = fs.readFileSync(filePath);
+    const tempPath = `${this.dbPath}.restore.tmp`;
+    fs.writeFileSync(tempPath, buffer);
+    fs.renameSync(tempPath, this.dbPath);
+
+    this.db.close();
+    const restored = new this.SQL.Database(buffer);
+    restored.run('PRAGMA foreign_keys = ON');
+    this.db = restored;
+
+    await this.runMigrations();
+    this.saveDatabase();
+    logger.info('Database restored', { filePath });
   }
 
   /**

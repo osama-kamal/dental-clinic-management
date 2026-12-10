@@ -1,4 +1,4 @@
-import { IpcMain } from 'electron';
+import { BrowserWindow, dialog, IpcMain } from 'electron';
 import { DatabaseManager } from '../../database/DatabaseManager';
 import { AuthService } from '../services/AuthService';
 import { PatientService } from '../services/PatientService';
@@ -12,6 +12,7 @@ import { ReportService } from '../services/ReportService';
 import { ClinicalNotesService } from '../services/ClinicalNotesService';
 import { DentalChartService } from '../services/DentalChartService';
 import { VisitService } from '../services/VisitService';
+import { BackupService } from '../services/BackupService';
 import { logger } from '../utils/logger';
 
 /**
@@ -33,7 +34,11 @@ function normalizePatientDates(data: any): any {
   return data;
 }
 
-export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): void {
+export function setupIpcHandlers(
+  ipcMain: IpcMain,
+  dbManager: DatabaseManager,
+  backupService?: BackupService
+): void {
   logger.info('Setting up IPC handlers');
 
   // Initialize services
@@ -870,6 +875,124 @@ export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): 
       return { success: true, data: visitService.getOpenVisits() };
     } catch (error) {
       logger.error('Get open visits failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  
+  // ==================== Backup, export and restore ====================
+
+  ipcMain.handle('backup:status', async () => {
+    try {
+      if (!backupService) {
+        return { success: false, error: 'خدمة النسخ الاحتياطي مش متاحة' };
+      }
+      return { success: true, data: backupService.getStatus() };
+    } catch (error) {
+      logger.error('Backup status failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('backup:run', async () => {
+    try {
+      if (!backupService) {
+        return { success: false, error: 'خدمة النسخ الاحتياطي مش متاحة' };
+      }
+      const backup = await backupService.backupNow('manual');
+      return { success: true, data: backup };
+    } catch (error) {
+      logger.error('Manual backup failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('backup:list', async () => {
+    try {
+      if (!backupService) {
+        return { success: false, error: 'خدمة النسخ الاحتياطي مش متاحة' };
+      }
+      return { success: true, data: backupService.listBackups() };
+    } catch (error) {
+      logger.error('Listing backups failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  // A copy on a folder the user picks, so it can live on a USB stick or another drive.
+  ipcMain.handle('backup:export', async (event) => {
+    try {
+      if (!backupService) {
+        return { success: false, error: 'خدمة النسخ الاحتياطي مش متاحة' };
+      }
+      const window = BrowserWindow.fromWebContents(event.sender);
+      const stamp = new Date().toISOString().slice(0, 10);
+      const options = {
+        title: 'حفظ نسخة من قاعدة البيانات',
+        defaultPath: `clinic-backup-${stamp}.db`,
+        filters: [{ name: 'نسخة قاعدة بيانات', extensions: ['db'] }],
+      };
+      const picked = window
+        ? await dialog.showSaveDialog(window, options)
+        : await dialog.showSaveDialog(options);
+      if (picked.canceled || !picked.filePath) {
+        return { success: true, data: null };
+      }
+      const backup = await backupService.exportTo(picked.filePath);
+      return { success: true, data: backup };
+    } catch (error) {
+      logger.error('Backup export failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('backup:restore', async (event) => {
+    try {
+      if (!backupService) {
+        return { success: false, error: 'خدمة النسخ الاحتياطي مش متاحة' };
+      }
+      const window = BrowserWindow.fromWebContents(event.sender);
+      const options = {
+        title: 'اختر نسخة احتياطية للاستعادة',
+        defaultPath: backupService.getDirectory(),
+        properties: ['openFile' as const],
+        filters: [{ name: 'نسخة قاعدة بيانات', extensions: ['db'] }],
+      };
+      const picked = window
+        ? await dialog.showOpenDialog(window, options)
+        : await dialog.showOpenDialog(options);
+      if (picked.canceled || !picked.filePaths[0]) {
+        return { success: true, data: null };
+      }
+
+      const chosen = picked.filePaths[0];
+      const check = await dbManager.validateDatabaseFile(chosen);
+      if (!check.ok) {
+        return { success: false, error: check.error || 'الملف مش صالح' };
+      }
+
+      const confirmOptions = {
+        type: 'warning' as const,
+        title: 'استعادة نسخة احتياطية',
+        message: 'هيتم استبدال بيانات العيادة الحالية بالنسخة اللي اخترتها.',
+        detail:
+          'أي بيانات اتسجلت بعد تاريخ النسخة هتختفي. هتتعمل نسخة من الوضع الحالي الأول قبل الاستعادة.',
+        buttons: ['استعادة', 'إلغاء'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      };
+      const confirmed = window
+        ? await dialog.showMessageBox(window, confirmOptions)
+        : await dialog.showMessageBox(confirmOptions);
+      if (confirmed.response !== 0) {
+        return { success: true, data: null };
+      }
+
+      await backupService.restoreFrom(chosen);
+      return { success: true, data: { restored: true, file: chosen } };
+    } catch (error) {
+      logger.error('Restore failed', { error });
       return { success: false, error: String(error) };
     }
   });

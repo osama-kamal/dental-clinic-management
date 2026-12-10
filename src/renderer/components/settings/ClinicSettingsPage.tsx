@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, Paper, TextField, Typography } from '@mui/material';
-import { Save, UploadFile } from '@mui/icons-material';
+import { Backup, Restore, Save, UploadFile } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
+import { formatArabicDate } from '../../utils/format';
 import { G } from '../../theme/green';
 
 /**
@@ -22,6 +23,8 @@ export const ClinicSettingsPage: React.FC = () => {
   const [logoData, setLogoData] = useState<string | null>(null);
   const [logoType, setLogoType] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  const [backupStatus, setBackupStatus] = useState<any>(null);
+  const [backupBusy, setBackupBusy] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -39,9 +42,77 @@ export const ClinicSettingsPage: React.FC = () => {
       } else {
         setError(res.error || 'تعذر تحميل الإعدادات');
       }
+      await refreshBackupStatus();
       setLoading(false);
     })();
   }, []);
+
+  const refreshBackupStatus = async () => {
+    const res = await ipcClient.getBackupStatus();
+    if (res.success && res.data) setBackupStatus(res.data);
+  };
+
+  const runBackupNow = async () => {
+    setBackupBusy('run');
+    setError('');
+    setNotice('');
+    try {
+      const res = await ipcClient.runBackup();
+      if (!res.success) {
+        setError(res.error || 'تعذر عمل نسخة احتياطية');
+        return;
+      }
+      await refreshBackupStatus();
+      setNotice('اتعملت نسخة احتياطية.');
+    } finally {
+      setBackupBusy('');
+    }
+  };
+
+  const exportBackup = async () => {
+    setBackupBusy('export');
+    setError('');
+    setNotice('');
+    try {
+      const res = await ipcClient.exportBackup();
+      if (!res.success) {
+        setError(res.error || 'تعذر تصدير النسخة');
+        return;
+      }
+      if (res.data) {
+        setNotice(`اتحفظت نسخة على: ${res.data.path}`);
+      }
+    } finally {
+      setBackupBusy('');
+    }
+  };
+
+  const restoreBackup = async () => {
+    setBackupBusy('restore');
+    setError('');
+    setNotice('');
+    try {
+      const res = await ipcClient.restoreBackup();
+      if (!res.success) {
+        setError(res.error || 'تعذر استعادة النسخة');
+        return;
+      }
+      if (res.data && res.data.restored) {
+        setNotice('تمت الاستعادة. البيانات رجعت لتاريخ النسخة.');
+        await refreshBackupStatus();
+      }
+    } finally {
+      setBackupBusy('');
+    }
+  };
+
+  const lastBackupLabel = (() => {
+    if (!backupStatus) return '...';
+    if (!backupStatus.lastBackupAt) return 'مفيش نسخة احتياطية لسه';
+    const when = new Date(backupStatus.lastBackupAt);
+    const time = when.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    return `${formatArabicDate(when)} - ${time}`;
+  })();
 
   const pickLogo = async (file: File) => {
     if (!['image/png', 'image/jpeg'].includes(file.type)) {
@@ -214,6 +285,64 @@ export const ClinicSettingsPage: React.FC = () => {
               e.target.value = '';
             }}
           />
+        </Box>
+      </Paper>
+
+      <Paper sx={{ border: `1px solid ${G.border}`, borderRadius: '14px', p: 2.5, mt: '14px' }}>
+        <Typography sx={{ fontSize: 13.5, fontWeight: 700, mb: 0.5 }}>النسخ الاحتياطي</Typography>
+        <Typography sx={{ fontSize: 12, color: G.textSecondary, mb: 1.5 }}>
+          نسخة من قاعدة البيانات بتتعمل لوحدها كل يوم أول ما البرنامج يفتح، وبتتحفظ على الجهاز ده.
+          صدّر نسخة على فلاشة أو هارد تاني عشان تبقى بعيدة عن الجهاز.
+        </Typography>
+
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 1.5 }}>
+          <Typography sx={{ fontSize: 12.5, color: G.text }}>آخر نسخة:</Typography>
+          <Typography
+            data-testid="last-backup"
+            sx={{ fontSize: 12.5, fontWeight: 700, color: backupStatus?.stale ? G.warn : G.brand700 }}
+          >
+            {lastBackupLabel}
+          </Typography>
+          {backupStatus && (
+            <Typography sx={{ fontSize: 11.5, color: G.textMuted }}>
+              ({backupStatus.count} نسخة محفوظة)
+            </Typography>
+          )}
+        </Box>
+
+        {backupStatus?.stale && (
+          <Alert severity="warning" sx={{ mb: 1.5, borderRadius: '10px' }}>
+            آخر نسخة بقالها أكتر من يوم. اضغط "نسخ احتياطي الآن".
+          </Alert>
+        )}
+
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          <Button
+            variant="contained"
+            startIcon={<Backup fontSize="small" />}
+            disabled={backupBusy !== ''}
+            onClick={runBackupNow}
+            sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
+          >
+            {backupBusy === 'run' ? 'بيتعمل...' : 'نسخ احتياطي الآن'}
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<UploadFile fontSize="small" />}
+            disabled={backupBusy !== ''}
+            onClick={exportBackup}
+            sx={{ borderColor: G.border, color: G.text, '&:hover': { borderColor: G.borderStrong, bgcolor: G.pageAlt } }}
+          >
+            {backupBusy === 'export' ? 'بيتصدّر...' : 'تصدير نسخة إلى مجلد'}
+          </Button>
+          <Button
+            startIcon={<Restore fontSize="small" />}
+            disabled={backupBusy !== ''}
+            onClick={restoreBackup}
+            sx={{ color: G.textSecondary }}
+          >
+            {backupBusy === 'restore' ? 'بتستعيد...' : 'استعادة من نسخة'}
+          </Button>
         </Box>
       </Paper>
 

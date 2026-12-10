@@ -255,6 +255,28 @@ export class IpcClient {
     return this.invoke('treatments:getByPatient', patientId);
   }
 
+  // ==================== Backup and restore ====================
+
+  async getBackupStatus() {
+    return this.invoke('backup:status');
+  }
+
+  async runBackup() {
+    return this.invoke('backup:run');
+  }
+
+  async listBackups() {
+    return this.invoke('backup:list');
+  }
+
+  async exportBackup() {
+    return this.invoke('backup:export');
+  }
+
+  async restoreBackup() {
+    return this.invoke('backup:restore');
+  }
+
   // ==================== Clinic settings ====================
 
   async getClinicSettings() {

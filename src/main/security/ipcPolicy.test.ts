@@ -213,6 +213,38 @@ describe('IPC session and role enforcement (real database, real handlers)', () =
     expect(res.error).not.toBe(DENIED_MESSAGE);
   });
 
+  test('a retried payment with the same request id is a replay, not a second payment', async () => {
+    const now = new Date().toISOString();
+    db.executeUpdate(
+      `INSERT INTO patients (id, first_name, last_name, date_of_birth, phone, allergies, medical_conditions, current_medications, created_at, updated_at, file_number)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ['p-retry', 'إياد', 'سامي', '1990-01-01T00:00:00.000Z', '01000000077', '[]', '[]', '[]', now, now, 9001]
+    );
+    db.executeUpdate(
+      `INSERT INTO invoices (id, invoice_number, patient_id, subtotal, tax_rate, tax_amount, discount_amount, total_amount, amount_paid, balance, status, due_date, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ['inv-retry', 'INV-RETRY-1', 'p-retry', 500, 0, 0, 0, 500, 0, 500, 'Unpaid', null, ids.rec, now, now]
+    );
+
+    const payment = { amount: 200, method: 'Cash', date: new Date() };
+    const first = await call(RECEPTION, 'billing:recordPayment', 'inv-retry', payment, 'ignored', 'req-retry-1');
+    const second = await call(RECEPTION, 'billing:recordPayment', 'inv-retry', payment, 'ignored', 'req-retry-1');
+    expect(first.success).toBe(true);
+    expect(second.success).toBe(true);
+
+    const rows = db.executeQuery<any>('SELECT amount FROM payments WHERE invoice_id = ?', ['inv-retry']);
+    expect(rows.length).toBe(1);
+    const invoice = db.executeQueryOne<any>('SELECT amount_paid, balance FROM invoices WHERE id = ?', ['inv-retry']);
+    expect(invoice.amount_paid).toBe(200);
+    expect(invoice.balance).toBe(300);
+
+    // A different request id is a genuinely new payment.
+    const third = await call(RECEPTION, 'billing:recordPayment', 'inv-retry', payment, 'ignored', 'req-retry-2');
+    expect(third.success).toBe(true);
+    const after = db.executeQueryOne<any>('SELECT amount_paid FROM invoices WHERE id = ?', ['inv-retry']);
+    expect(after.amount_paid).toBe(400);
+  });
+
   test('every allow entry names a channel that really exists', () => {
     for (const [role, patterns] of Object.entries(ROLE_ALLOW)) {
       for (const pattern of patterns) {

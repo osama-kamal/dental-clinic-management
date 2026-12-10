@@ -674,9 +674,10 @@ export function setupIpcHandlers(
     }
   });
 
-  ipcMain.handle('billing:recordPayment', async (event, invoiceId: string, paymentData: any, recordedBy: string) => {
+  ipcMain.handle('billing:recordPayment', async (event, invoiceId: string, paymentData: any, recordedBy: string, requestId?: string) => {
     try {
-      const invoice = billingService.recordPayment(invoiceId, paymentData, recordedBy);
+      // requestId makes a retry after a lost connection a replay, not a second payment.
+      const invoice = billingService.recordPayment(invoiceId, paymentData, recordedBy, requestId);
       return { success: true, data: invoice };
     } catch (error) {
       logger.error('Record payment failed', { error });

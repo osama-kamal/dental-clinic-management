@@ -460,7 +460,11 @@ export class IpcClient {
     return mapData(await this.invoke('billing:getInvoice', invoiceId), (i) => invoiceToUi(i, names));
   }
 
-  async recordPayment(invoiceId: string, paymentData: any, recordedBy: string) {
+  /**
+   * `requestId` stays the same across retries of one attempt, so a payment that already landed is
+   * reported back instead of being taken a second time.
+   */
+  async recordPayment(invoiceId: string, paymentData: any, recordedBy: string, requestId?: string) {
     const names = await this.patientNameMap();
     const backendData = {
       amount: Number(paymentData.amount),
@@ -468,7 +472,10 @@ export class IpcClient {
       reference: paymentData.reference || undefined,
       date: new Date(),
     };
-    return mapData(await this.invoke('billing:recordPayment', invoiceId, backendData, recordedBy), (i) => invoiceToUi(i, names));
+    return mapData(
+      await this.invoke('billing:recordPayment', invoiceId, backendData, recordedBy, requestId),
+      (i) => invoiceToUi(i, names)
+    );
   }
 
   async applyDiscount(invoiceId: string, discountData: any, userId: string) {

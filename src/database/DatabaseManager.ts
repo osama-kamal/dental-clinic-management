@@ -726,6 +726,20 @@ export class DatabaseManager {
           }
         },
       },
+      {
+        version: 13,
+        up: (db: SqlJsDatabase) => {
+          // A payment can be retried after a lost connection. The client sends the same request id
+          // for the retry, and the unique index makes the second one a replay instead of a second
+          // payment.
+          const columns = db.exec('PRAGMA table_info(payments)');
+          const names = columns.length ? columns[0].values.map((row: any) => String(row[1])) : [];
+          if (!names.includes('request_id')) {
+            db.run('ALTER TABLE payments ADD COLUMN request_id TEXT');
+          }
+          db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_request ON payments(request_id) WHERE request_id IS NOT NULL');
+        },
+      },
     ];
   }
 

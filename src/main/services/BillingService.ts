@@ -212,7 +212,7 @@ export class BillingService {
    * Record a payment on an invoice
    * Requirements: 5.4, 5.5, 5.6
    */
-  recordPayment(invoiceId: string, payment: PaymentInput, recordedBy: string): Invoice {
+  recordPayment(invoiceId: string, payment: PaymentInput, recordedBy: string, requestId?: string): Invoice {
     // Validate payment
     if (payment.amount <= 0) {
       throw new Error('Payment amount must be positive');
@@ -224,7 +224,18 @@ export class BillingService {
     try {
       const now = new Date().toISOString();
 
+      let replayed = false;
       this.db.executeTransaction(() => {
+        // A retry carries the same request id: the payment already landed, so report the invoice
+        // as it stands instead of taking the money twice.
+        if (requestId) {
+          const existing = this.db.executeQueryOne<any>('SELECT id FROM payments WHERE request_id = ?', [requestId]);
+          if (existing) {
+            replayed = true;
+            return;
+          }
+        }
+
         // Get current invoice
         const invoice = this.getInvoice(invoiceId);
         if (!invoice) {
@@ -243,8 +254,8 @@ export class BillingService {
         // Record payment
         this.db.executeUpdate(
           `INSERT INTO payments (
-            id, invoice_id, amount, method, reference, payment_date, recorded_by, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            id, invoice_id, amount, method, reference, payment_date, recorded_by, created_at, request_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             randomUUID(),
             invoiceId,
@@ -254,6 +265,7 @@ export class BillingService {
             payment.date.toISOString(),
             recordedBy,
             now,
+            requestId || null,
           ]
         );
 
@@ -281,7 +293,11 @@ export class BillingService {
         throw new Error('Failed to retrieve updated invoice');
       }
 
-      logger.info('Payment recorded', { invoiceId, amount: payment.amount });
+      logger.info(replayed ? 'Payment replay ignored' : 'Payment recorded', {
+        invoiceId,
+        amount: payment.amount,
+        requestId,
+      });
       return updatedInvoice;
     } catch (error) {
       logger.error('Failed to record payment', { error, invoiceId, payment });

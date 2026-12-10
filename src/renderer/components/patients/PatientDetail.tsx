@@ -5,6 +5,7 @@ import { ipcClient } from '../../api/ipcClient';
 import { formatAgeAndDate } from '../../utils/format';
 import { PatientForm } from './PatientForm';
 import { ConfirmLeaveDialog } from './ConfirmLeaveDialog';
+import { G } from '../../theme/green';
 
 // Loaded only when the dental chart tab is opened (the chart library is large).
 const DentalChartSection = React.lazy(() =>
@@ -49,17 +50,17 @@ const InfoRow: React.FC<{ label: string; children: React.ReactNode; last?: boole
       gap: 1.5,
       py: 0.6,
       fontSize: 12.5,
-      borderBottom: last ? 0 : '1px dashed #eef1f5',
+      borderBottom: last ? 0 : `1px dashed ${G.borderSoft}`,
     }}
   >
-    <Box sx={{ width: 104, flex: '0 0 104px', color: '#64748b' }}>{label}</Box>
+    <Box sx={{ width: 104, flex: '0 0 104px', color: G.textSecondary }}>{label}</Box>
     <Box sx={{ flex: 1, fontWeight: 600 }}>{children}</Box>
   </Box>
 );
 
 /** Empty field: plain Arabic "not recorded" plus the inline way to record it. */
 const EmptyValue: React.FC<{ text: string; onAdd?: () => void }> = ({ text, onAdd }) => (
-  <Box component="span" sx={{ color: '#94a3b8', fontWeight: 500 }}>
+  <Box component="span" sx={{ color: G.textMuted, fontWeight: 500 }}>
     {text}
     {onAdd && (
       <Box
@@ -69,7 +70,7 @@ const EmptyValue: React.FC<{ text: string; onAdd?: () => void }> = ({ text, onAd
         sx={{
           border: 0,
           background: 'none',
-          color: '#0f766e',
+          color: G.brand700,
           fontWeight: 600,
           fontSize: 11.5,
           cursor: 'pointer',
@@ -92,15 +93,15 @@ const Card: React.FC<{ title: string; hint?: string; children: React.ReactNode }
 }) => (
   <Paper
     sx={{
-      border: '1px solid #e6eaf0',
+      border: `1px solid ${G.border}`,
       borderRadius: '14px',
       boxShadow: '0 1px 2px rgba(15,23,42,.04)',
       overflow: 'hidden',
     }}
   >
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: '11px', borderBottom: '1px solid #e6eaf0' }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: '11px', borderBottom: `1px solid ${G.border}` }}>
       <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>{title}</Typography>
-      {hint && <Typography sx={{ marginInlineStart: 'auto', fontSize: 11.5, color: '#64748b' }}>{hint}</Typography>}
+      {hint && <Typography sx={{ marginInlineStart: 'auto', fontSize: 11.5, color: G.textSecondary }}>{hint}</Typography>}
     </Box>
     <Box sx={{ px: 2, pt: 0.75, pb: 1.5 }}>{children}</Box>
   </Paper>
@@ -182,8 +183,8 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
             width: 46,
             height: 46,
             borderRadius: '14px',
-            bgcolor: '#e6f5f2',
-            color: '#0f766e',
+            bgcolor: G.brand50,
+            color: G.brand700,
             display: 'grid',
             placeItems: 'center',
             fontWeight: 700,
@@ -202,7 +203,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
               display: 'flex',
               alignItems: 'center',
               gap: 1,
-              color: '#64748b',
+              color: G.textSecondary,
               fontSize: 12,
               mt: '3px',
               flexWrap: 'wrap',
@@ -224,7 +225,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
             variant="outlined"
             startIcon={<ArrowForward fontSize="small" />}
             onClick={() => askBeforeLeaving(onClose)}
-            sx={{ borderColor: '#e6eaf0', color: '#0f172a', '&:hover': { borderColor: '#cbd5e1', bgcolor: '#f7f9fb' } }}
+            sx={{ borderColor: G.border, color: G.text, '&:hover': { borderColor: G.borderStrong, bgcolor: G.pageAlt } }}
           >
             رجوع
           </Button>
@@ -232,7 +233,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
             variant="contained"
             startIcon={<Edit fontSize="small" />}
             onClick={() => setEditing(true)}
-            sx={{ bgcolor: '#0f766e', '&:hover': { bgcolor: '#0b5f58' } }}
+            sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
           >
             تعديل الملف
           </Button>
@@ -249,10 +250,10 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
         sx={{
           mt: 1,
           minHeight: 38,
-          borderBottom: '1px solid #e6eaf0',
-          '& .MuiTab-root': { minHeight: 38, fontSize: 13, fontWeight: 600, color: '#64748b', px: 1.75 },
-          '& .Mui-selected': { color: '#0f766e' },
-          '& .MuiTabs-indicator': { backgroundColor: '#0f766e', height: 2.5 },
+          borderBottom: `1px solid ${G.border}`,
+          '& .MuiTab-root': { minHeight: 38, fontSize: 13, fontWeight: 600, color: G.textSecondary, px: 1.75 },
+          '& .Mui-selected': { color: G.brand700 },
+          '& .MuiTabs-indicator': { backgroundColor: G.brand700, height: 2.5 },
         }}
       >
         <Tab label="نظرة عامة" />
@@ -334,7 +335,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
                     </InfoRow>
                   </>
                 ) : (
-                  <Box sx={{ py: 1.5, fontSize: 12.5, color: '#64748b', fontWeight: 500 }}>
+                  <Box sx={{ py: 1.5, fontSize: 12.5, color: G.textSecondary, fontWeight: 500 }}>
                     لا توجد جهة اتصال مسجلة لهذا المريض.
                     <Box
                       component="button"
@@ -343,7 +344,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
                       sx={{
                         border: 0,
                         background: 'none',
-                        color: '#0f766e',
+                        color: G.brand700,
                         fontWeight: 600,
                         fontSize: 11.5,
                         cursor: 'pointer',
@@ -374,5 +375,5 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
 };
 
 const Dot: React.FC = () => (
-  <Box component="span" sx={{ width: 3, height: 3, borderRadius: '50%', bgcolor: '#c3cdd8', display: 'inline-block' }} />
+  <Box component="span" sx={{ width: 3, height: 3, borderRadius: '50%', bgcolor: G.borderStrong, display: 'inline-block' }} />
 );

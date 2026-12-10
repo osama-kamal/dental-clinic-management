@@ -4,6 +4,7 @@ import { Save, Lock, CheckCircle } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { useAuth } from '../../context/AuthContext';
 import { DentalChartPanel } from './DentalChartPanel';
+import { G } from '../../theme/green';
 
 interface DentalChartSectionProps {
   patientId: string;
@@ -21,9 +22,9 @@ interface DentalChartSectionProps {
 
 const LEGEND: Array<{ label: string; color: string }> = [
   { label: 'سليم', color: '#ffffff' },
-  { label: 'تاج', color: '#0f766e' },
+  { label: 'تاج', color: G.brand700 },
   { label: 'حشوة', color: '#d97706' },
-  { label: 'مفقود', color: '#94a3b8' },
+  { label: 'مفقود', color: G.textMuted },
   { label: 'زرعة', color: '#1d4ed8' },
   { label: 'تسوس', color: '#dc2626' },
 ];
@@ -122,7 +123,7 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
   return (
     <Paper
       sx={{
-        border: '1px solid #e6eaf0',
+        border: `1px solid ${G.border}`,
         borderRadius: '14px',
         boxShadow: '0 1px 2px rgba(15,23,42,.04)',
         overflow: 'hidden',
@@ -138,13 +139,13 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
           gap: 1.25,
           px: 2,
           py: 1.5,
-          borderBottom: '1px solid #e6eaf0',
+          borderBottom: `1px solid ${G.border}`,
           flexWrap: 'wrap',
         }}
       >
         <Box>
           <Typography sx={{ fontSize: 14, fontWeight: 700 }}>مخطط الأسنان</Typography>
-          <Typography sx={{ fontSize: 11, color: '#64748b', mt: '1px' }}>
+          <Typography sx={{ fontSize: 11, color: G.textSecondary, mt: '1px' }}>
             {canEdit
               ? 'التعديلات تُحفظ يدويًا · ترقيم FDI'
               : `آخر تحديث: نسخة ${revision}`}
@@ -157,7 +158,7 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
               sx={{
                 fontSize: 11.5,
                 fontWeight: 600,
-                color: message.type === 'error' ? '#b91c1c' : '#0b6b4f',
+                color: message.type === 'error' ? '#b91c1c' : G.brand700,
               }}
             >
               {message.text}
@@ -190,7 +191,7 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
                 startIcon={<Save fontSize="small" />}
                 disabled={!pending || saving}
                 onClick={() => void saveNow()}
-                sx={{ bgcolor: '#0f766e', '&:hover': { bgcolor: '#0b5f58' }, px: 1.75 }}
+                sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 }, px: 1.75 }}
               >
                 {saving ? 'جاري الحفظ...' : 'حفظ المخطط'}
               </Button>
@@ -204,8 +205,8 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
                 height: 26,
                 px: 1.25,
                 borderRadius: '99px',
-                bgcolor: '#eef2f7',
-                color: '#475569',
+                bgcolor: G.borderSoft,
+                color: G.textSecondary,
                 fontSize: 11.5,
                 fontWeight: 600,
               }}
@@ -224,9 +225,9 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
             display: 'flex',
             alignItems: 'center',
             gap: 1.25,
-            bgcolor: '#f1f5f9',
-            border: '1px solid #dce3ec',
-            color: '#334155',
+            bgcolor: G.pageAlt,
+            border: `1px solid ${G.border}`,
+            color: G.text,
             px: 1.75,
             py: 1.4,
             borderRadius: '11px',
@@ -238,8 +239,8 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
               width: 30,
               height: 30,
               borderRadius: '9px',
-              bgcolor: '#e2e8f0',
-              color: '#475569',
+              bgcolor: G.borderSoft,
+              color: G.textSecondary,
               display: 'grid',
               placeItems: 'center',
               flex: '0 0 auto',
@@ -251,7 +252,7 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
             <Typography sx={{ fontSize: 12.5, fontWeight: 700 }}>
               أنت تستعرض المخطط بحساب استقبال — العرض فقط
             </Typography>
-            <Typography sx={{ fontSize: 11.5, color: '#64748b' }}>
+            <Typography sx={{ fontSize: 11.5, color: G.textSecondary }}>
               يمكنك الاطلاع على حالة الأسنان وآخر تحديث، والتعديل متاح للطبيب المسؤول فقط.
             </Typography>
           </Box>
@@ -273,9 +274,9 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
           gap: 1.75,
           px: 2,
           py: 1.25,
-          borderTop: '1px solid #e6eaf0',
+          borderTop: `1px solid ${G.border}`,
           fontSize: 11.5,
-          color: '#64748b',
+          color: G.textSecondary,
           flexWrap: 'wrap',
         }}
       >
@@ -304,8 +305,8 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
                 height: 24,
                 px: 1.1,
                 borderRadius: '99px',
-                bgcolor: '#eaf7f1',
-                color: '#0b6b4f',
+                bgcolor: G.okBg,
+                color: G.brand700,
                 fontSize: 11.5,
                 fontWeight: 600,
               }}

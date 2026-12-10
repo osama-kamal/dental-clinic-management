@@ -14,8 +14,8 @@ body,
 body {
   /* Arabic-first stack: system faces that ship Arabic glyphs, no web fonts (the app runs offline) */
   font-family: 'Segoe UI', Tahoma, 'Noto Sans Arabic', 'DejaVu Sans', 'Arial', sans-serif;
-  background: #f5f7fa;
-  color: #0f172a;
+  background: #f2f7f3;
+  color: #0e1f16;
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -35,7 +35,7 @@ code {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #cfdcd4;
   border-radius: 8px;
 }
 ::-webkit-scrollbar-track {
@@ -61,8 +61,8 @@ code {
 }
 
 .tooth-editor {
-  border-top: 1px solid #e6eaf0;
-  background: #fbfdfe;
+  border-top: 1px solid #e2ebe4;
+  background: #f8fbf8;
   padding: 10px 14px 12px;
   max-height: 240px;
   overflow: auto;
@@ -80,8 +80,8 @@ code {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: #e6f5f2;
-  color: #0f766e;
+  background: #eaf6ee;
+  color: #157a41;
   display: grid;
   place-items: center;
   font-size: 13px;
@@ -96,7 +96,7 @@ code {
 
 .tooth-editor-head span {
   font-size: 11px;
-  color: #64748b;
+  color: #5f7166;
 }
 
 .tooth-editor-cards {

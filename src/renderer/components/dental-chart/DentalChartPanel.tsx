@@ -11,6 +11,7 @@ import {
 } from 'react-advanced-odontogram';
 import 'react-advanced-odontogram/style.css';
 import { ToothEditor } from './ToothEditor';
+import { G } from '../../theme/green';
 
 interface DentalChartPanelProps {
   /** Saved chart JSON for this patient (from the database), or null for a new chart. */
@@ -20,17 +21,17 @@ interface DentalChartPanelProps {
   onChange?: (chart: any) => void;
 }
 
-/** Palette handed to the library so its artwork matches the app (teal accent, soft greys). */
+/** Palette handed to the library so its artwork matches the app (green accent, soft greys). */
 const CHART_THEME = {
   colors: {
     background: '#ffffff',
     panel: '#ffffff',
     card: '#ffffff',
-    line: '#e6eaf0',
-    text: '#0f172a',
-    muted: '#64748b',
-    accent: '#0f766e',
-    accent2: '#14b8a6',
+    line: G.border,
+    text: G.text,
+    muted: G.textSecondary,
+    accent: G.brand700,
+    accent2: G.brand400,
   },
 };
 
@@ -66,19 +67,31 @@ export const DentalChartPanel: React.FC<DentalChartPanelProps> = ({
   useEffect(() => {
     if (initialChart) importStatus(initialChart);
     // The chart after loading is the baseline: only report real edits, not the load itself.
-    const baseline = JSON.stringify(getStatusChart());
+    // The library finishes building the arches (and normalises the chart) after mount, so a
+    // baseline taken at mount would read as an edit and flag a fresh chart as unsaved.
+    let baseline = JSON.stringify(getStatusChart());
+    let settled = false;
+    const settle = window.setTimeout(() => {
+      baseline = JSON.stringify(getStatusChart());
+      settled = true;
+    }, 400);
     setSelection(getSelectedTeeth());
     const off = onStateChange(() => {
       setSelection(getSelectedTeeth());
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
         const current = getStatusChart();
+        if (!settled) {
+          baseline = JSON.stringify(current);
+          return;
+        }
         if (JSON.stringify(current) !== baseline) onChange?.(current);
       }, 400);
     });
     return () => {
       off();
       window.clearTimeout(timer.current);
+      window.clearTimeout(settle);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -11,6 +11,7 @@ import {
   Logout,
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import { G } from '../../theme/green';
 
 const SIDEBAR_WIDTH = 220;
 
@@ -55,14 +56,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
   });
 
   return (
-    <Box sx={{ display: 'flex', height: '100vh', bgcolor: '#f5f7fa', overflow: 'hidden' }}>
+    <Box sx={{ display: 'flex', height: '100vh', bgcolor: G.page, overflow: 'hidden' }}>
       <Box
         component="aside"
         sx={{
           width: SIDEBAR_WIDTH,
           flex: `0 0 ${SIDEBAR_WIDTH}px`,
-          bgcolor: '#0b2a2e',
-          color: '#cbd5e1',
+          bgcolor: G.sidebar,
+          color: G.sidebarText,
           display: 'flex',
           flexDirection: 'column',
           p: '16px 12px',
@@ -74,7 +75,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
               width: 34,
               height: 34,
               borderRadius: '10px',
-              background: 'linear-gradient(140deg,#14b8a6,#0f766e)',
+              background: `linear-gradient(140deg,${G.brand400},${G.brand700})`,
               display: 'grid',
               placeItems: 'center',
               flex: '0 0 auto',
@@ -88,7 +89,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
             <Typography sx={{ color: '#fff', fontSize: 15, fontWeight: 700, lineHeight: 1.2 }}>
               عيادة الأسنان
             </Typography>
-            <Typography sx={{ fontSize: 11, color: '#7c9ba0' }}>نظام إدارة العيادة</Typography>
+            <Typography sx={{ fontSize: 11, color: G.sidebarMuted }}>نظام إدارة العيادة</Typography>
           </Box>
         </Box>
 
@@ -115,11 +116,11 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
                   font: 'inherit',
                   fontSize: 13.5,
                   fontWeight: 500,
-                  color: active ? '#fff' : '#b7c9cc',
-                  bgcolor: active ? '#12403f' : 'transparent',
-                  boxShadow: active ? 'inset -3px 0 0 #14b8a6' : 'none',
-                  '& svg': { opacity: active ? 1 : 0.85, color: active ? '#5eead4' : 'inherit' },
-                  '&:hover': { bgcolor: active ? '#12403f' : '#0e3438', color: '#fff' },
+                  color: active ? '#fff' : G.sidebarText,
+                  bgcolor: active ? G.sidebarActive : 'transparent',
+                  boxShadow: active ? `inset -3px 0 0 ${G.brand400}` : 'none',
+                  '& svg': { opacity: active ? 1 : 0.85, color: active ? G.accent : 'inherit' },
+                  '&:hover': { bgcolor: active ? G.sidebarActive : G.sidebarHover, color: '#fff' },
                 }}
               >
                 {item.icon}
@@ -138,7 +139,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
             gap: 1.1,
             p: 1.1,
             borderRadius: '10px',
-            bgcolor: '#0e3438',
+            bgcolor: G.sidebarHover,
           }}
         >
           <Box
@@ -146,8 +147,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
               width: 30,
               height: 30,
               borderRadius: '50%',
-              bgcolor: '#134e4a',
-              color: '#5eead4',
+              bgcolor: G.sidebarActive,
+              color: G.accent,
               display: 'grid',
               placeItems: 'center',
               fontSize: 12,
@@ -161,12 +162,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
             <Typography sx={{ color: '#fff', fontSize: 12.5, lineHeight: 1.3 }} noWrap>
               {fullName}
             </Typography>
-            <Typography sx={{ fontSize: 10.5, color: '#7c9ba0' }}>
+            <Typography sx={{ fontSize: 10.5, color: G.sidebarMuted }}>
               {ROLE_LABEL[user?.role || ''] || user?.role}
             </Typography>
           </Box>
           <Tooltip title="تسجيل الخروج">
-            <IconButton size="small" onClick={() => logout()} sx={{ color: '#7c9ba0', ml: 'auto' }}>
+            <IconButton size="small" onClick={() => logout()} sx={{ color: G.sidebarMuted, ml: 'auto' }}>
               <Logout fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -180,7 +181,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
             height: 56,
             flex: '0 0 56px',
             bgcolor: '#fff',
-            borderBottom: '1px solid #e6eaf0',
+            borderBottom: `1px solid ${G.border}`,
             display: 'flex',
             alignItems: 'center',
             gap: 1.75,
@@ -192,9 +193,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
             sx={{
               marginInlineStart: 'auto',
               fontSize: 12,
-              color: '#64748b',
-              bgcolor: '#f4f7f9',
-              border: '1px solid #e6eaf0',
+              color: G.textSecondary,
+              bgcolor: G.pageAlt,
+              border: `1px solid ${G.border}`,
               px: 1.4,
               py: 0.75,
               borderRadius: '8px',

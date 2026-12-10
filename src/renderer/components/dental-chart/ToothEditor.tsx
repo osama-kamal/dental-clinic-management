@@ -11,6 +11,7 @@ import {
   setMissingClosedForSelection,
   setRestorationForSelection,
 } from 'react-advanced-odontogram';
+import { G } from '../../theme/green';
 
 /** The five surfaces of a tooth, in the notation dentists write on the chart. */
 const SURFACES: Array<{ id: string; letter: string; label: string }> = [
@@ -80,9 +81,9 @@ const Chip: React.FC<{
       px: 1.25,
       borderRadius: '8px',
       border: '1px solid',
-      borderColor: active ? '#0f766e' : '#e6eaf0',
-      bgcolor: active ? '#0f766e' : '#fff',
-      color: active ? '#fff' : '#334155',
+      borderColor: active ? G.brand700 : G.border,
+      bgcolor: active ? G.brand700 : '#fff',
+      color: active ? '#fff' : G.text,
       fontSize: 11.5,
       fontWeight: 600,
       fontFamily: 'inherit',
@@ -91,7 +92,7 @@ const Chip: React.FC<{
       alignItems: 'center',
       gap: 0.5,
       whiteSpace: 'nowrap',
-      '&:hover': { borderColor: active ? '#0f766e' : '#cbd5e1', bgcolor: active ? '#0b5f58' : '#f7f9fb' },
+      '&:hover': { borderColor: active ? G.brand700 : G.borderStrong, bgcolor: active ? G.brand800 : G.pageAlt },
     }}
   >
     {children}
@@ -141,7 +142,7 @@ export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth }) => {
           alignItems: 'center',
           gap: 1.1,
           paddingInlineEnd: 2,
-          borderInlineEnd: '1px solid #e6eaf0',
+          borderInlineEnd: `1px solid ${G.border}`,
           minWidth: 210,
         }}
       >
@@ -150,8 +151,8 @@ export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth }) => {
             width: 34,
             height: 34,
             borderRadius: '10px',
-            bgcolor: '#e6f5f2',
-            color: '#0f766e',
+            bgcolor: G.brand50,
+            color: G.brand700,
             display: 'grid',
             placeItems: 'center',
             fontSize: 13,
@@ -163,7 +164,7 @@ export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth }) => {
         </Box>
         <Box>
           <Typography sx={{ fontSize: 12.5, fontWeight: 700, lineHeight: 1.35 }}>{toothName(tooth)}</Typography>
-          <Typography sx={{ fontSize: 11, color: '#64748b' }}>
+          <Typography sx={{ fontSize: 11, color: G.textSecondary }}>
             سن دائم · {isHealthy ? 'بدون ترميم' : 'عليه تعديلات'}
           </Typography>
         </Box>
@@ -171,7 +172,7 @@ export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth }) => {
 
       {/* tooth state */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        <Typography sx={{ fontSize: 10.5, color: '#64748b', fontWeight: 600 }}>حالة السن</Typography>
+        <Typography sx={{ fontSize: 10.5, color: G.textSecondary, fontWeight: 600 }}>حالة السن</Typography>
         <Box sx={{ display: 'flex', gap: 0.6, flexWrap: 'wrap' }}>
           <Chip active={isHealthy} onClick={() => apply(() => resetTooth())}>
             سليم
@@ -193,7 +194,7 @@ export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth }) => {
 
       {/* surfaces */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        <Typography sx={{ fontSize: 10.5, color: '#64748b', fontWeight: 600 }}>الأسطح المصابة</Typography>
+        <Typography sx={{ fontSize: 10.5, color: G.textSecondary, fontWeight: 600 }}>الأسطح المصابة</Typography>
         <Box sx={{ display: 'flex', gap: 0.6 }}>
           {SURFACES.map((surface) => {
             const active = state.caries.includes(surface.id);
@@ -212,14 +213,14 @@ export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth }) => {
       </Box>
 
       <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 0.75, marginInlineStart: 'auto' }}>
-        <Typography sx={{ fontSize: 11, color: '#94a3b8', maxWidth: 200, lineHeight: 1.5 }}>
+        <Typography sx={{ fontSize: 11, color: G.textMuted, maxWidth: 200, lineHeight: 1.5 }}>
           التغييرات تُطبّق على المخطط فورًا، وتُحفظ بزر «حفظ المخطط».
         </Typography>
         <Button
           variant="contained"
           size="small"
           onClick={() => clearSelection()}
-          sx={{ height: 30, bgcolor: '#0f766e', '&:hover': { bgcolor: '#0b5f58' }, px: 2 }}
+          sx={{ height: 30, bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 }, px: 2 }}
         >
           تم
         </Button>

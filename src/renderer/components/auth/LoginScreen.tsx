@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
-import {
-  Box,
-  Card,
-  CardContent,
-  TextField,
-  Button,
-  Typography,
-  Alert,
-  CircularProgress,
-} from '@mui/material';
+import { Box, Button, TextField, Typography, Alert, CircularProgress, InputAdornment } from '@mui/material';
+import { Lock, Person } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import { G } from '../../theme/green';
+
+/** The clinic mark: same tooth glyph the shell uses, so sign-in already looks like the app. */
+const ToothMark: React.FC<{ size?: number }> = ({ size = 26 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.9">
+    <path d="M7 3.5c2 0 2.6 1.2 5 1.2s3-1.2 5-1.2c2.2 0 3.4 2 3 4.6-.3 2.2-1.4 3-1.8 5.6-.4 2.4-.7 6.3-2.3 6.3-1.4 0-1.5-4.4-3.9-4.4s-2.5 4.4-3.9 4.4c-1.6 0-1.9-3.9-2.3-6.3C5.4 11.1 4.3 10.3 4 8.1 3.6 5.5 4.8 3.5 7 3.5Z" />
+  </svg>
+);
 
 export const LoginScreen: React.FC = () => {
   const { login } = useAuth();
@@ -26,10 +26,10 @@ export const LoginScreen: React.FC = () => {
     try {
       const result = await login(username, password);
       if (!result.success) {
-        setError(result.error || 'Login failed');
+        setError(result.error || 'تعذر تسجيل الدخول');
       }
     } catch (err) {
-      setError('An unexpected error occurred');
+      setError('حدث خطأ غير متوقع');
     } finally {
       setLoading(false);
     }
@@ -42,81 +42,130 @@ export const LoginScreen: React.FC = () => {
         alignItems: 'center',
         justifyContent: 'center',
         minHeight: '100vh',
-        bgcolor: 'background.default',
+        p: 2,
+        background: `radial-gradient(1200px 600px at 85% -10%, ${G.brand600} 0%, ${G.sidebar} 55%, #082415 100%)`,
       }}
     >
-      <Card sx={{ maxWidth: 400, width: '100%', mx: 2 }}>
-        <CardContent sx={{ p: 4 }}>
-          <Typography variant="h4" component="h1" gutterBottom align="center">
-            Dental Clinic
+      <Box
+        sx={{
+          width: 400,
+          maxWidth: '100%',
+          bgcolor: G.card,
+          borderRadius: '18px',
+          border: `1px solid ${G.border}`,
+          boxShadow: '0 24px 60px rgba(4,24,14,.35)',
+          p: '30px 28px 26px',
+        }}
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mb: 2.5 }}>
+          <Box
+            sx={{
+              width: 52,
+              height: 52,
+              borderRadius: '15px',
+              background: `linear-gradient(140deg, ${G.brand400}, ${G.brand700})`,
+              display: 'grid',
+              placeItems: 'center',
+              boxShadow: `0 8px 18px rgba(21,122,65,.28)`,
+            }}
+          >
+            <ToothMark />
+          </Box>
+          <Typography sx={{ mt: 1.6, fontSize: 20, fontWeight: 700, color: G.text }}>
+            عيادة الأسنان
           </Typography>
-          <Typography variant="h6" color="text.secondary" gutterBottom align="center" sx={{ mb: 3 }}>
-            Management System
+          <Typography sx={{ fontSize: 12.5, color: G.textSecondary, mt: '2px' }}>
+            نظام إدارة العيادة
           </Typography>
+        </Box>
 
-          {error && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {error}
-            </Alert>
-          )}
+        {error && (
+          <Alert severity="error" sx={{ mb: 2, fontSize: 12.5 }}>
+            {error}
+          </Alert>
+        )}
 
-          <form onSubmit={handleSubmit}>
-            <TextField
-              fullWidth
-              label="Username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              margin="normal"
-              required
-              autoFocus
-              disabled={loading}
-            />
-            <TextField
-              fullWidth
-              label="Password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              margin="normal"
-              required
-              disabled={loading}
-            />
+        <form onSubmit={handleSubmit}>
+          <TextField
+            fullWidth
+            label="اسم المستخدم"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            margin="normal"
+            required
+            autoFocus
+            disabled={loading}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Person sx={{ fontSize: 18, color: G.textMuted }} />
+                </InputAdornment>
+              ),
+            }}
+            sx={{ mt: 0 }}
+          />
+          <TextField
+            fullWidth
+            label="كلمة المرور"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            margin="normal"
+            required
+            disabled={loading}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Lock sx={{ fontSize: 17, color: G.textMuted }} />
+                </InputAdornment>
+              ),
+            }}
+          />
+          <Button
+            fullWidth
+            type="submit"
+            variant="contained"
+            size="large"
+            disabled={loading}
+            sx={{
+              mt: 2.5,
+              height: 44,
+              fontSize: 14,
+              bgcolor: G.brand700,
+              '&:hover': { bgcolor: G.brand800 },
+            }}
+          >
+            {loading ? <CircularProgress size={22} sx={{ color: '#fff' }} /> : 'تسجيل الدخول'}
+          </Button>
+        </form>
+
+        {(window as any).__DEMO__ && (
+          <Box sx={{ mt: 2 }}>
             <Button
               fullWidth
-              type="submit"
-              variant="contained"
-              size="large"
+              variant="outlined"
               disabled={loading}
-              sx={{ mt: 3 }}
+              onClick={async () => {
+                setError('');
+                setLoading(true);
+                const d = (window as any).__DEMO__;
+                const result = await login(d.username, d.password);
+                if (!result.success) setError(result.error || 'تعذر تسجيل الدخول');
+                setLoading(false);
+              }}
             >
-              {loading ? <CircularProgress size={24} /> : 'Login'}
+              تجربة النسخة التجريبية
             </Button>
-          </form>
+            <Typography variant="caption" color="text.secondary" display="block" align="center" sx={{ mt: 1 }}>
+              نسخة تجريبية ببيانات وهمية، وكل حاجة بتفضل على جهازك.
+            </Typography>
+          </Box>
+        )}
 
-          {(window as any).__DEMO__ && (
-            <Box sx={{ mt: 2 }}>
-              <Button
-                fullWidth
-                variant="outlined"
-                disabled={loading}
-                onClick={async () => {
-                  setError('');
-                  setLoading(true);
-                  const d = (window as any).__DEMO__;
-                  const result = await login(d.username, d.password);
-                  if (!result.success) setError(result.error || 'Login failed');
-                  setLoading(false);
-                }}
-              >
-                Try the demo as admin
-              </Button>
-              <Typography variant="caption" color="text.secondary" display="block" align="center" sx={{ mt: 1 }}>
-                Browser demo with made-up data. Everything stays in your own browser.
-              </Typography>
-            </Box>
-          )}
-        </CardContent>
-      </Card>
+        <Typography sx={{ mt: 2.5, textAlign: 'center', fontSize: 11, color: G.textMuted }}>
+          البرنامج يعمل بدون إنترنت، والبيانات محفوظة على جهاز العيادة.
+        </Typography>
+      </Box>
     </Box>
   );
 };

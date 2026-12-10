@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Button, Dialog, Typography } from '@mui/material';
 import { Save, Warning } from '@mui/icons-material';
+import { G } from '../../theme/green';
 
 interface ConfirmLeaveDialogProps {
   open: boolean;
@@ -48,7 +49,7 @@ export const ConfirmLeaveDialog: React.FC<ConfirmLeaveDialogProps> = ({
       </Box>
       <Box>
         <Typography sx={{ fontSize: 15, fontWeight: 700 }}>تعديلات على المخطط غير محفوظة</Typography>
-        <Typography sx={{ mt: '5px', fontSize: 12.5, color: '#5b6878', lineHeight: 1.75 }}>
+        <Typography sx={{ mt: '5px', fontSize: 12.5, color: G.textSecondary, lineHeight: 1.75 }}>
           لديك تعديلات على مخطط الأسنان لم تُحفظ بعد. إذا خرجت من هذه الشاشة الآن ستفقد هذه
           التعديلات.
         </Typography>
@@ -60,7 +61,7 @@ export const ConfirmLeaveDialog: React.FC<ConfirmLeaveDialogProps> = ({
         startIcon={<Save fontSize="small" />}
         disabled={saving}
         onClick={onSaveAndLeave}
-        sx={{ height: 40, bgcolor: '#0f766e', '&:hover': { bgcolor: '#0b5f58' } }}
+        sx={{ height: 40, bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
       >
         {saving ? 'جاري الحفظ...' : 'حفظ المخطط والخروج'}
       </Button>
@@ -80,11 +81,11 @@ export const ConfirmLeaveDialog: React.FC<ConfirmLeaveDialogProps> = ({
       <Button
         onClick={onCancel}
         disabled={saving}
-        sx={{ height: 40, border: '1px solid #e6eaf0', color: '#0f172a', '&:hover': { bgcolor: '#f7f9fb' } }}
+        sx={{ height: 40, border: `1px solid ${G.border}`, color: G.text, '&:hover': { bgcolor: G.pageAlt } }}
       >
         إلغاء والبقاء هنا
       </Button>
-      <Typography sx={{ textAlign: 'center', fontSize: 11, color: '#94a3b8', mt: '2px' }}>
+      <Typography sx={{ textAlign: 'center', fontSize: 11, color: G.textMuted, mt: '2px' }}>
         يُسجَّل الحفظ باسمك في سجل المريض مع تاريخ ووقت التعديل
       </Typography>
     </Box>

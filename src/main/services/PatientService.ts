@@ -353,7 +353,11 @@ export class PatientService {
       );
     }
 
-    this.db.executeUpdate('DELETE FROM patients WHERE id = ?', [id]);
+    // The chart is created with the patient, so with nothing else on file it goes with them.
+    this.db.executeTransaction(() => {
+      this.db.executeUpdate('DELETE FROM dental_charts WHERE patient_id = ?', [id]);
+      this.db.executeUpdate('DELETE FROM patients WHERE id = ?', [id]);
+    });
     logger.info('Patient deleted', { patientId: id });
     return true;
   }
@@ -383,9 +387,6 @@ export class PatientService {
         found.push(count === 1 ? check.singular : `${count} ${check.label}`);
       }
     }
-
-    const chart = this.db.executeQueryOne<any>('SELECT patient_id FROM dental_charts WHERE patient_id = ?', [id]);
-    if (chart) found.push('رسم أسنان');
 
     return found;
   }

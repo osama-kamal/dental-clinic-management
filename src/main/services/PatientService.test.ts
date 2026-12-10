@@ -183,48 +183,51 @@ describe('PatientService Unit Tests', () => {
 
   describe('deletePatient', () => {
     it('should prevent deletion of patient with appointments', () => {
-      mockDb.executeQueryOne = jest.fn().mockReturnValue({
-        id: 'test-id',
-        first_name: 'John',
-        last_name: 'Doe',
-        date_of_birth: '1980-01-01T00:00:00.000Z',
-        phone: '555-0123',
-        allergies: '[]',
-        medical_conditions: '[]',
-        current_medications: '[]',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+      mockDb.executeQueryOne = jest.fn().mockImplementation((sql: string) => {
+        if (sql.includes('FROM patients')) {
+          return {
+            id: 'test-id',
+            first_name: 'John',
+            last_name: 'Doe',
+            date_of_birth: '1980-01-01T00:00:00.000Z',
+            phone: '555-0123',
+            allergies: '[]',
+            medical_conditions: '[]',
+            current_medications: '[]',
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+        }
+        return { count: sql.includes('FROM appointments') ? 1 : 0 };
       });
-
-      mockDb.executeQuery = jest.fn().mockReturnValue([{ count: 1 }]);
 
       expect(() => {
         patientService.deletePatient('test-id');
-      }).toThrow('Cannot delete patient with associated appointments');
+      }).toThrow('مينفعش يتحذف');
     });
 
     it('should prevent deletion of patient with treatment plans', () => {
-      mockDb.executeQueryOne = jest.fn().mockReturnValue({
-        id: 'test-id',
-        first_name: 'John',
-        last_name: 'Doe',
-        date_of_birth: '1980-01-01T00:00:00.000Z',
-        phone: '555-0123',
-        allergies: '[]',
-        medical_conditions: '[]',
-        current_medications: '[]',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+      mockDb.executeQueryOne = jest.fn().mockImplementation((sql: string) => {
+        if (sql.includes('FROM patients')) {
+          return {
+            id: 'test-id',
+            first_name: 'John',
+            last_name: 'Doe',
+            date_of_birth: '1980-01-01T00:00:00.000Z',
+            phone: '555-0123',
+            allergies: '[]',
+            medical_conditions: '[]',
+            current_medications: '[]',
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+        }
+        return { count: sql.includes('FROM treatment_plans') ? 1 : 0 };
       });
-
-      mockDb.executeQuery = jest
-        .fn()
-        .mockReturnValueOnce([{ count: 0 }]) // No appointments
-        .mockReturnValueOnce([{ count: 1 }]); // Has treatment plans
 
       expect(() => {
         patientService.deletePatient('test-id');
-      }).toThrow('Cannot delete patient with associated treatment plans');
+      }).toThrow('مينفعش يتحذف');
     });
 
     it('should throw error when patient not found', () => {
@@ -232,7 +235,7 @@ describe('PatientService Unit Tests', () => {
 
       expect(() => {
         patientService.deletePatient('non-existent-id');
-      }).toThrow('Patient not found');
+      }).toThrow('المريض غير موجود');
     });
   });
 

@@ -356,7 +356,7 @@ describe('PatientService Property Tests', () => {
             // Attempt to delete the patient
             expect(() => {
               patientService.deletePatient(patient.id);
-            }).toThrow('Cannot delete patient with associated appointments');
+            }).toThrow('مينفعش يتحذف');
           }
         ).beforeEach(() => { resetData(db); }),
         { numRuns: 100 }
@@ -401,7 +401,7 @@ describe('PatientService Property Tests', () => {
             // Attempt to delete the patient
             expect(() => {
               patientService.deletePatient(patient.id);
-            }).toThrow('Cannot delete patient with associated treatment plans');
+            }).toThrow('مينفعش يتحذف');
           }
         ).beforeEach(() => { resetData(db); }),
         { numRuns: 100 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Typography, IconButton, Tooltip, useMediaQuery } from '@mui/material';
+import { Box, Typography, IconButton, Tooltip, useMediaQuery, Menu, MenuItem } from '@mui/material';
 import {
   Dashboard,
   People,
@@ -11,10 +11,13 @@ import {
   Logout,
   Menu as MenuIcon,
   Settings,
+  Key,
+  MoreVert,
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
 import { ipcClient } from '../../api/ipcClient';
 import { G } from '../../theme/green';
+import { ChangePasswordDialog } from '../settings/ChangePasswordDialog';
 
 const SIDEBAR_WIDTH = 220;
 
@@ -41,6 +44,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
   const { user, logout, hasPermission } = useAuth();
   const isMobile = useMediaQuery('(max-width:899px)');
   const [navOpen, setNavOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(null);
   const [clinicName, setClinicName] = useState('عيادة الأسنان');
 
   useEffect(() => {
@@ -85,6 +90,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
   };
 
   return (
+    <>
     <Box sx={{ display: 'flex', height: '100vh', bgcolor: G.page, overflow: 'hidden' }}>
       {isMobile && navOpen && (
         <Box
@@ -213,11 +219,40 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
               {ROLE_LABEL[user?.role || ''] || user?.role}
             </Typography>
           </Box>
-          <Tooltip title="تسجيل الخروج">
-            <IconButton size="small" onClick={() => logout()} sx={{ color: G.sidebarMuted, ms: 'auto' }}>
-              <Logout fontSize="small" />
+          <Tooltip title="حسابي">
+            <IconButton
+              size="small"
+              onClick={(event) => setUserMenuAnchor(event.currentTarget)}
+              sx={{ color: G.sidebarMuted, ms: 'auto' }}
+              aria-label="حسابي"
+            >
+              <MoreVert fontSize="small" />
             </IconButton>
           </Tooltip>
+          <Menu
+            anchorEl={userMenuAnchor}
+            open={!!userMenuAnchor}
+            onClose={() => setUserMenuAnchor(null)}
+            anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+            transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          >
+            <MenuItem
+              onClick={() => {
+                setUserMenuAnchor(null);
+                setPasswordOpen(true);
+              }}
+            >
+              تغيير كلمة السر
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                setUserMenuAnchor(null);
+                void logout();
+              }}
+            >
+              تسجيل الخروج
+            </MenuItem>
+          </Menu>
         </Box>
       </Box>
 
@@ -269,5 +304,15 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
         </Box>
       </Box>
     </Box>
+
+      {user && (
+        <ChangePasswordDialog
+          open={passwordOpen}
+          userId={user.id}
+          onClose={() => setPasswordOpen(false)}
+        />
+      )}
+    </>
   );
 };
+

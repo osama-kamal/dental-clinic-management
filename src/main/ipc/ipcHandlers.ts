@@ -102,20 +102,55 @@ export function setupIpcHandlers(
 
   ipcMain.handle('auth:createUser', async (event, userData: any, creatorId: string) => {
     try {
-      const user = authService.createUser(userData);
-      return { success: true, data: user };
+      // createUser answers with its own success/error, and it is async: awaiting it is what
+      // turns "username already exists" into a message instead of a resolved promise.
+      const result = await authService.createUser(userData);
+      if (!result.success) {
+        return { success: false, error: result.error };
+      }
+      return { success: true, data: result.data };
     } catch (error) {
       logger.error('Create user failed', { error });
       return { success: false, error: String(error) };
     }
   });
 
+  ipcMain.handle('auth:listUsers', async () => {
+    try {
+      return { success: true, data: authService.listUsers() };
+    } catch (error) {
+      logger.error('List users failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
   ipcMain.handle('auth:changePassword', async (event, userId: string, oldPassword: string, newPassword: string) => {
     try {
-      const result = authService.changePassword(userId, oldPassword, newPassword);
-      return { success: true, data: result };
+      const result = await authService.changePassword(userId, oldPassword, newPassword);
+      if (!result.success) {
+        return { success: false, error: result.error };
+      }
+      return { success: true, data: result.data };
     } catch (error) {
       logger.error('Change password failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('auth:resetPassword', async (event, userId: string, newPassword: string, actorId: string) => {
+    try {
+      return await authService.resetPassword(userId, newPassword, actorId);
+    } catch (error) {
+      logger.error('Reset password failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('auth:setUserActive', async (event, userId: string, isActive: boolean, actorId: string) => {
+    try {
+      return authService.setUserActive(userId, isActive, actorId);
+    } catch (error) {
+      logger.error('Set user active failed', { error });
       return { success: false, error: String(error) };
     }
   });

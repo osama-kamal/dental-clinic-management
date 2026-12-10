@@ -6,6 +6,7 @@ import { logger } from '../utils/logger';
 
 const BCRYPT_COST_FACTOR = 10;
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+const MIN_PASSWORD_LENGTH = 8;
 
 export interface UserInput {
   username: string;
@@ -100,8 +101,12 @@ export class AuthService {
       if (!data.username || !data.password || !data.firstName || !data.lastName || !data.role) {
         return {
           success: false,
-          error: 'Missing required fields',
+          error: 'البيانات ناقصة',
         };
+      }
+
+      if (String(data.password).length < MIN_PASSWORD_LENGTH) {
+        return { success: false, error: `كلمة السر لازم تكون ${MIN_PASSWORD_LENGTH} حروف على الأقل` };
       }
 
       // Validate role
@@ -109,7 +114,7 @@ export class AuthService {
       if (!validRoles.includes(data.role)) {
         return {
           success: false,
-          error: 'Invalid role',
+          error: 'الدور مش صحيح',
         };
       }
 
@@ -122,7 +127,7 @@ export class AuthService {
       if (existingUser) {
         return {
           success: false,
-          error: 'Username already exists',
+          error: 'اسم المستخدم مستخدم بالفعل',
         };
       }
 
@@ -260,12 +265,16 @@ export class AuthService {
         };
       }
 
+      if (String(newPassword).length < MIN_PASSWORD_LENGTH) {
+        return { success: false, error: `كلمة السر لازم تكون ${MIN_PASSWORD_LENGTH} حروف على الأقل` };
+      }
+
       // Verify old password
       const passwordMatch = await bcrypt.compare(oldPassword, userRow.password_hash);
       if (!passwordMatch) {
         return {
           success: false,
-          error: 'Current password is incorrect',
+          error: 'كلمة السر الحالية غلط',
         };
       }
 
@@ -393,6 +402,98 @@ export class AuthService {
     } catch (error) {
       logger.error('Get user by ID failed', { userId, error });
       return null;
+    }
+  }
+
+  /** Everyone who can sign in, for the users screen. */
+  listUsers(): User[] {
+    const rows = this.db.executeQuery<any>('SELECT * FROM users ORDER BY created_at');
+    return rows.map((row) => this.mapRowToUser(row));
+  }
+
+  /**
+   * Set a new password for someone else. Used when a member of staff forgets theirs.
+   *
+   * Only an Administrator or the doctor can do it, and only an Administrator can reset another
+   * Administrator's password, so the owner account cannot be taken over from a staff account.
+   */
+  async resetPassword(
+    targetUserId: string,
+    newPassword: string,
+    actorId: string
+  ): Promise<ApiResponse<boolean>> {
+    try {
+      if (String(newPassword).length < MIN_PASSWORD_LENGTH) {
+        return { success: false, error: `كلمة السر لازم تكون ${MIN_PASSWORD_LENGTH} حروف على الأقل` };
+      }
+
+      const actor = this.getUserById(actorId);
+      if (!actor || (actor.role !== 'Administrator' && actor.role !== 'Dentist')) {
+        return { success: false, error: 'مالكش صلاحية تغيير كلمات السر' };
+      }
+
+      const target = this.db.executeQueryOne<any>('SELECT * FROM users WHERE id = ?', [targetUserId]);
+      if (!target) {
+        return { success: false, error: 'المستخدم مش موجود' };
+      }
+      if (target.role === 'Administrator' && actor.role !== 'Administrator') {
+        return { success: false, error: 'حساب المدير بيتغير من حساب مدير بس' };
+      }
+
+      const passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST_FACTOR);
+      this.db.executeUpdate(
+        'UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?',
+        [passwordHash, new Date().toISOString(), targetUserId]
+      );
+      logger.info('Password reset by another user', { targetUserId, actorId });
+      return { success: true, data: true };
+    } catch (error) {
+      logger.error('Password reset failed', { targetUserId, error });
+      return { success: false, error: 'تعذر تغيير كلمة السر' };
+    }
+  }
+
+  /**
+   * Turn a staff account on or off. A person who left keeps their name on the records they
+   * wrote, but can no longer sign in.
+   */
+  setUserActive(targetUserId: string, isActive: boolean, actorId: string): ApiResponse<User> {
+    try {
+      const actor = this.getUserById(actorId);
+      if (!actor || (actor.role !== 'Administrator' && actor.role !== 'Dentist')) {
+        return { success: false, error: 'مالكش صلاحية تعديل المستخدمين' };
+      }
+      if (targetUserId === actorId && !isActive) {
+        return { success: false, error: 'مينفعش توقف حسابك انت' };
+      }
+
+      const target = this.db.executeQueryOne<any>('SELECT * FROM users WHERE id = ?', [targetUserId]);
+      if (!target) {
+        return { success: false, error: 'المستخدم مش موجود' };
+      }
+      if (target.role === 'Administrator' && actor.role !== 'Administrator') {
+        return { success: false, error: 'حساب المدير بيتعدل من حساب مدير بس' };
+      }
+
+      if (!isActive && target.role === 'Administrator') {
+        const activeAdmins = this.db.executeQueryOne<any>(
+          "SELECT COUNT(*) AS count FROM users WHERE role = 'Administrator' AND is_active = 1"
+        );
+        if (Number(activeAdmins?.count || 0) <= 1) {
+          return { success: false, error: 'لازم يفضل مدير واحد شغال على الأقل' };
+        }
+      }
+
+      this.db.executeUpdate('UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?', [
+        isActive ? 1 : 0,
+        new Date().toISOString(),
+        targetUserId,
+      ]);
+      const row = this.db.executeQueryOne<any>('SELECT * FROM users WHERE id = ?', [targetUserId]);
+      return { success: true, data: this.mapRowToUser(row!) };
+    } catch (error) {
+      logger.error('Set user active failed', { targetUserId, error });
+      return { success: false, error: 'تعذر تعديل حالة المستخدم' };
     }
   }
 

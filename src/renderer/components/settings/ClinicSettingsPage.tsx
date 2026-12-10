@@ -3,6 +3,9 @@ import { Alert, Box, Button, CircularProgress, Paper, TextField, Typography } fr
 import { Backup, Restore, Save, UploadFile } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { formatArabicDate } from '../../utils/format';
+import { UsersSettings } from './UsersSettings';
+import { ChangePasswordDialog } from './ChangePasswordDialog';
+import { useAuth } from '../../context/AuthContext';
 import { G } from '../../theme/green';
 
 /**
@@ -10,6 +13,8 @@ import { G } from '../../theme/green';
  * on every amount and the default tax on a new invoice all come from here.
  */
 export const ClinicSettingsPage: React.FC = () => {
+  const { user } = useAuth();
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -345,6 +350,25 @@ export const ClinicSettingsPage: React.FC = () => {
           </Button>
         </Box>
       </Paper>
+
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 2, flexWrap: 'wrap', gap: 1 }}>
+        <Button onClick={() => setPasswordOpen(true)} sx={{ color: G.textSecondary }}>
+          تغيير كلمة السر بتاعتي
+        </Button>
+      </Box>
+
+      <UsersSettings />
+
+      {user && (
+        <ChangePasswordDialog
+          open={passwordOpen}
+          userId={user.id}
+          onClose={(changed) => {
+            setPasswordOpen(false);
+            if (changed) setNotice('اتغيرت كلمة السر.');
+          }}
+        />
+      )}
 
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 2 }}>
         <Button

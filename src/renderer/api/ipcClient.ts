@@ -113,6 +113,18 @@ export class IpcClient {
     return this.invoke('auth:createUser', userData, creatorId);
   }
 
+  async listUsers() {
+    return this.invoke('auth:listUsers');
+  }
+
+  async resetPassword(userId: string, newPassword: string, actorId: string) {
+    return this.invoke('auth:resetPassword', userId, newPassword, actorId);
+  }
+
+  async setUserActive(userId: string, isActive: boolean, actorId: string) {
+    return this.invoke('auth:setUserActive', userId, isActive, actorId);
+  }
+
   async changePassword(userId: string, oldPassword: string, newPassword: string) {
     return this.invoke('auth:changePassword', userId, oldPassword, newPassword);
   }

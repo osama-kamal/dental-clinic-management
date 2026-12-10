@@ -1,3 +1,4 @@
+import { appointmentStatusLabel } from './statusLabels';
 import React, { useState, useEffect } from 'react';
 import {
   Box,
@@ -154,7 +155,7 @@ export const AppointmentList: React.FC<AppointmentListProps> = ({
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
-        <Typography variant="h4">Appointments</Typography>
+        <Typography variant="h4">المواعيد</Typography>
         <Box sx={{ display: 'flex', gap: 1 }}>
           <Button
             variant="outlined"
@@ -164,7 +165,7 @@ export const AppointmentList: React.FC<AppointmentListProps> = ({
             {showFilters ? 'Hide Filters' : 'Show Filters'}
           </Button>
           <Button variant="contained" startIcon={<Add />} onClick={onAddAppointment}>
-            New Appointment
+            موعد جديد
           </Button>
         </Box>
       </Box>
@@ -181,7 +182,7 @@ export const AppointmentList: React.FC<AppointmentListProps> = ({
             <Grid item xs={12} sm={6} md={3}>
               <TextField
                 fullWidth
-                label="Start Date"
+                label="من تاريخ"
                 type="date"
                 value={filters.startDate}
                 onChange={handleFilterChange('startDate')}
@@ -192,7 +193,7 @@ export const AppointmentList: React.FC<AppointmentListProps> = ({
             <Grid item xs={12} sm={6} md={3}>
               <TextField
                 fullWidth
-                label="End Date"
+                label="إلى تاريخ"
                 type="date"
                 value={filters.endDate}
                 onChange={handleFilterChange('endDate')}
@@ -202,25 +203,25 @@ export const AppointmentList: React.FC<AppointmentListProps> = ({
             </Grid>
             <Grid item xs={12} sm={6} md={2}>
               <FormControl fullWidth size="small">
-                <InputLabel>Status</InputLabel>
+                <InputLabel>الحالة</InputLabel>
                 <Select
                   value={filters.status}
                   onChange={handleFilterChange('status') as any}
-                  label="Status"
+                  label="الحالة"
                 >
-                  <MenuItem value="">All</MenuItem>
-                  <MenuItem value="Scheduled">Scheduled</MenuItem>
-                  <MenuItem value="Confirmed">Confirmed</MenuItem>
-                  <MenuItem value="Completed">Completed</MenuItem>
-                  <MenuItem value="Cancelled">Cancelled</MenuItem>
-                  <MenuItem value="No-Show">No-Show</MenuItem>
+                  <MenuItem value="">الكل</MenuItem>
+                  <MenuItem value="Scheduled">{appointmentStatusLabel('Scheduled')}</MenuItem>
+                  <MenuItem value="Confirmed">{appointmentStatusLabel('Confirmed')}</MenuItem>
+                  <MenuItem value="Completed">{appointmentStatusLabel('Completed')}</MenuItem>
+                  <MenuItem value="Cancelled">{appointmentStatusLabel('Cancelled')}</MenuItem>
+                  <MenuItem value="No-Show">{appointmentStatusLabel('No-Show')}</MenuItem>
                 </Select>
               </FormControl>
             </Grid>
             <Grid item xs={12} sm={6} md={2}>
               <TextField
                 fullWidth
-                label="Patient Name"
+                label="اسم المريض"
                 value={filters.patientName}
                 onChange={handleFilterChange('patientName')}
                 size="small"
@@ -229,7 +230,7 @@ export const AppointmentList: React.FC<AppointmentListProps> = ({
             <Grid item xs={12} sm={6} md={2}>
               <TextField
                 fullWidth
-                label="Dentist Name"
+                label="اسم الطبيب"
                 value={filters.dentistName}
                 onChange={handleFilterChange('dentistName')}
                 size="small"
@@ -254,13 +255,13 @@ export const AppointmentList: React.FC<AppointmentListProps> = ({
             <Table>
               <TableHead>
                 <TableRow>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Time</TableCell>
-                  <TableCell>Patient</TableCell>
-                  <TableCell>Dentist</TableCell>
-                  <TableCell>Reason</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell align="right">Actions</TableCell>
+                  <TableCell>التاريخ</TableCell>
+                  <TableCell>الوقت</TableCell>
+                  <TableCell>المريض</TableCell>
+                  <TableCell>الطبيب</TableCell>
+                  <TableCell>السبب</TableCell>
+                  <TableCell>الحالة</TableCell>
+                  <TableCell align="right">إجراءات</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -279,7 +280,7 @@ export const AppointmentList: React.FC<AppointmentListProps> = ({
                       <TableCell>{appointment.reason || '-'}</TableCell>
                       <TableCell>
                         <Chip
-                          label={appointment.status}
+                          label={appointmentStatusLabel(appointment.status)}
                           color={getStatusColor(appointment.status)}
                           size="small"
                         />
@@ -303,7 +304,7 @@ export const AppointmentList: React.FC<AppointmentListProps> = ({
                 {appointments.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={7} align="center">
-                      <Typography color="text.secondary">No appointments found</Typography>
+                      <Typography color="text.secondary">لا توجد مواعيد</Typography>
                     </TableCell>
                   </TableRow>
                 )}

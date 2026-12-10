@@ -78,11 +78,11 @@ export const ToothChartExample: React.FC = () => {
 
   const handleSave = async () => {
     setMessage(null);
-    if (!patientId) return setMessage({ type: 'error', text: 'Select a patient first' });
-    if (!treatmentType.trim()) return setMessage({ type: 'error', text: 'Enter a treatment type' });
+    if (!patientId) return setMessage({ type: 'error', text: 'اختر المريض أولاً' });
+    if (!treatmentType.trim()) return setMessage({ type: 'error', text: 'أدخل نوع العلاج' });
     const unitCost = Number(cost);
-    if (!(unitCost >= 0) || cost === '') return setMessage({ type: 'error', text: 'Enter a cost' });
-    if (!user) return setMessage({ type: 'error', text: 'Not signed in' });
+    if (!(unitCost >= 0) || cost === '') return setMessage({ type: 'error', text: 'أدخل التكلفة' });
+    if (!user) return setMessage({ type: 'error', text: 'لم تسجل الدخول' });
 
     const treatments = [...selectedTeeth]
       .sort((a, b) => a - b)
@@ -105,7 +105,7 @@ export const ToothChartExample: React.FC = () => {
         setNotes('');
         await loadStatuses(patientId);
       } else {
-        setMessage({ type: 'error', text: res.error || 'Failed to save treatment plan' });
+        setMessage({ type: 'error', text: res.error || 'فشل حفظ خطة العلاج' });
       }
     } finally {
       setSaving(false);
@@ -115,7 +115,7 @@ export const ToothChartExample: React.FC = () => {
   return (
     <Box>
       <Typography variant="h4" gutterBottom>
-        Tooth Chart - Treatment Planning
+        مخطط الأسنان - تخطيط العلاج
       </Typography>
 
       <Grid container spacing={3}>
@@ -133,14 +133,14 @@ export const ToothChartExample: React.FC = () => {
         <Grid item xs={12} md={4}>
           <Paper sx={{ p: 3 }}>
             <Typography variant="h6" gutterBottom>
-              Treatment Details
+              تفاصيل العلاج
             </Typography>
 
             <TextField
               select
               fullWidth
               size="small"
-              label="Patient"
+              label="المريض"
               margin="normal"
               value={patientId}
               onChange={(e) => setPatientId(e.target.value)}
@@ -166,7 +166,7 @@ export const ToothChartExample: React.FC = () => {
 
                 <TextField
                   fullWidth
-                  label="Treatment Type"
+                  label="نوع العلاج"
                   placeholder="e.g., Filling, Crown, Extraction"
                   margin="normal"
                   value={treatmentType}
@@ -176,7 +176,7 @@ export const ToothChartExample: React.FC = () => {
                 <TextField
                   fullWidth
                   type="number"
-                  label="Cost per tooth"
+                  label="تكلفة السن"
                   margin="normal"
                   value={cost}
                   onChange={(e) => setCost(e.target.value)}
@@ -186,8 +186,8 @@ export const ToothChartExample: React.FC = () => {
                   fullWidth
                   multiline
                   rows={3}
-                  label="Notes"
-                  placeholder="Add treatment notes..."
+                  label="ملاحظات"
+                  placeholder="أضف ملاحظات العلاج..."
                   margin="normal"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
@@ -195,23 +195,23 @@ export const ToothChartExample: React.FC = () => {
 
                 <Box sx={{ mt: 2, display: 'flex', gap: 1 }}>
                   <Button variant="contained" fullWidth onClick={handleSave} disabled={saving}>
-                    Save Treatment Plan
+                    حفظ خطة العلاج
                   </Button>
                   <Button variant="outlined" onClick={handleClearSelection}>
-                    Clear
+                    مسح
                   </Button>
                 </Box>
               </>
             ) : (
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                Click on teeth to select them for treatment
+                اضغط على الأسنان لاختيارها للعلاج
               </Typography>
             )}
           </Paper>
 
           <Paper sx={{ p: 3, mt: 2 }}>
             <Typography variant="h6" gutterBottom>
-              Legend
+              الدليل
             </Typography>
             <Typography variant="body2" gutterBottom>
               • Click teeth to select for treatment

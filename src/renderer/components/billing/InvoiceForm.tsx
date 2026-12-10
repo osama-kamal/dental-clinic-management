@@ -138,7 +138,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
         setPatients(response.data);
       }
     } catch (err) {
-      setError('Failed to load patients');
+      setError('فشل تحميل المرضى');
     } finally {
       setLoadingData(false);
     }
@@ -161,7 +161,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
         setItems(invoiceItems);
       }
     } catch (err) {
-      setError('Failed to load treatment plan');
+      setError('فشل تحميل خطة العلاج');
     }
   };
 
@@ -207,17 +207,17 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
 
   const handleSubmit = async () => {
     if (!patientId) {
-      setError('Please select a patient');
+      setError('اختر المريض أولاً');
       return;
     }
 
     if (items.length === 0) {
-      setError('Please add at least one item');
+      setError('أضف بنداً واحداً على الأقل');
       return;
     }
 
     if (!user) {
-      setError('User not authenticated');
+      setError('المستخدم غير مسجل الدخول');
       return;
     }
 
@@ -240,10 +240,10 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
       if (response.success) {
         onClose(true);
       } else {
-        setError(response.error || 'Failed to create invoice');
+        setError(response.error || 'فشل إنشاء الفاتورة');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال');
     } finally {
       setLoading(false);
     }
@@ -260,9 +260,9 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
-        <Typography variant="h4">Create Invoice</Typography>
+        <Typography variant="h4">إنشاء فاتورة</Typography>
         <Button variant="outlined" startIcon={<Cancel />} onClick={() => onClose(false)}>
-          Cancel
+          إلغاء
         </Button>
       </Box>
 
@@ -274,15 +274,15 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
 
       <Paper sx={{ p: 3, mb: 2 }}>
         <Typography variant="h6" gutterBottom>
-          Patient Information
+          بيانات المريض
         </Typography>
         <FormControl fullWidth required>
-          <InputLabel>Patient</InputLabel>
+          <InputLabel>المريض</InputLabel>
           <Select
             value={patientId}
             onChange={(e) => setPatientId(e.target.value)}
             disabled={loading || !!initialPatientId}
-            label="Patient"
+            label="المريض"
           >
             {patients.map((patient) => (
               <MenuItem key={patient.id} value={patient.id}>
@@ -293,15 +293,15 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
         </FormControl>
         {!treatmentPlanId && (
           <FormControl fullWidth sx={{ mt: 2 }}>
-            <InputLabel>Visit (optional)</InputLabel>
+            <InputLabel>الزيارة (اختياري)</InputLabel>
             <Select
               value={visitId}
               onChange={(e) => setVisitId(e.target.value)}
-              label="Visit (optional)"
+              label="الزيارة (اختياري)"
               disabled={loading || visits.length === 0}
             >
               <MenuItem value="">
-                <em>Whole plan</em>
+                <em>الخطة كاملة</em>
               </MenuItem>
               {visits.map((visit) => (
                 <MenuItem key={visit.id} value={visit.id}>
@@ -317,9 +317,9 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
 
       <Paper sx={{ p: 3, mb: 2 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-          <Typography variant="h6">Invoice Items</Typography>
+          <Typography variant="h6">بنود الفاتورة</Typography>
           <Button variant="outlined" onClick={handleAddItem} disabled={loading}>
-            Add Item
+            إضافة بند
           </Button>
         </Box>
 
@@ -327,11 +327,11 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
           <Table sx={{ minWidth: 560 }}>
             <TableHead>
               <TableRow>
-                <TableCell width="40%">Description</TableCell>
-                <TableCell width="15%" align="right">Quantity</TableCell>
-                <TableCell width="20%" align="right">Unit Price</TableCell>
-                <TableCell width="20%" align="right">Total</TableCell>
-                <TableCell width="5%" align="right">Action</TableCell>
+                <TableCell width="40%">الوصف</TableCell>
+                <TableCell width="15%" align="right">الكمية</TableCell>
+                <TableCell width="20%" align="right">سعر الوحدة</TableCell>
+                <TableCell width="20%" align="right">الإجمالي</TableCell>
+                <TableCell width="5%" align="right">إجراء</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -376,7 +376,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                       onClick={() => handleRemoveItem(index)}
                       disabled={loading}
                     >
-                      Remove
+                      حذف
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -385,7 +385,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                 <TableRow>
                   <TableCell colSpan={5} align="center">
                     <Typography color="text.secondary">
-                      No items added. Click "Add Item" to add invoice items.
+                      لم تُضف بنود. اضغط "إضافة بند" لإضافة بنود الفاتورة.
                     </Typography>
                   </TableCell>
                 </TableRow>
@@ -402,7 +402,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
               fullWidth
               multiline
               rows={3}
-              label="Notes"
+              label="ملاحظات"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               disabled={loading}
@@ -411,7 +411,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
           <Grid item xs={12} md={6}>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <TextField
-                label="Tax Rate (%)"
+                label="نسبة الضريبة (%)"
                 type="number"
                 value={taxRate}
                 onChange={(e) => setTaxRate(parseFloat(e.target.value) || 0)}
@@ -420,16 +420,16 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
               />
               <Divider />
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography>Subtotal:</Typography>
+                <Typography>المجموع الفرعي:</Typography>
                 <Typography fontWeight="bold">${calculateSubtotal().toFixed(2)}</Typography>
               </Box>
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography>Tax ({taxRate}%):</Typography>
+                <Typography>الضريبة ({taxRate}%):</Typography>
                 <Typography fontWeight="bold">${calculateTax().toFixed(2)}</Typography>
               </Box>
               <Divider />
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="h6">Total:</Typography>
+                <Typography variant="h6">الإجمالي:</Typography>
                 <Typography variant="h6" color="primary">
                   ${calculateTotal().toFixed(2)}
                 </Typography>
@@ -441,7 +441,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
 
       <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
         <Button variant="outlined" onClick={() => onClose(false)} disabled={loading}>
-          Cancel
+          إلغاء
         </Button>
         <Button
           variant="contained"
@@ -449,7 +449,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
           onClick={handleSubmit}
           disabled={loading || items.length === 0 || !patientId}
         >
-          {loading ? 'Creating...' : 'Create Invoice'}
+          {loading ? 'Creating...' : 'إنشاء فاتورة'}
         </Button>
       </Box>
     </Box>

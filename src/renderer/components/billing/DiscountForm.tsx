@@ -41,11 +41,11 @@ export const DiscountForm: React.FC<DiscountFormProps> = ({ invoice, open, onClo
   const handleSubmit = async () => {
     if (!invoice || !user) return;
     if (discountPercentage <= 0 || discountPercentage > 100) {
-      setError('Invalid discount percentage');
+      setError('نسبة الخصم غير صحيحة');
       return;
     }
     if (!reason.trim()) {
-      setError('Please provide a reason for the discount');
+      setError('اذكر سبب الخصم');
       return;
     }
 
@@ -62,10 +62,10 @@ export const DiscountForm: React.FC<DiscountFormProps> = ({ invoice, open, onClo
       if (response.success) {
         onClose(true);
       } else {
-        setError(response.error || 'Failed to apply discount');
+        setError(response.error || 'فشل تطبيق الخصم');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال');
     } finally {
       setLoading(false);
     }
@@ -78,10 +78,10 @@ export const DiscountForm: React.FC<DiscountFormProps> = ({ invoice, open, onClo
 
   return (
     <Dialog open={open} onClose={() => onClose(false)} maxWidth="sm" fullWidth>
-      <DialogTitle>Apply Discount</DialogTitle>
+      <DialogTitle>تطبيق خصم</DialogTitle>
       <DialogContent>
         <Box sx={{ mb: 2, mt: 1 }}>
-          <Typography variant="subtitle2" color="text.secondary">Invoice</Typography>
+          <Typography variant="subtitle2" color="text.secondary">فاتورة</Typography>
           <Typography variant="body1" fontWeight="bold">
             {invoice.invoiceNumber} - {invoice.patientName}
           </Typography>
@@ -94,9 +94,9 @@ export const DiscountForm: React.FC<DiscountFormProps> = ({ invoice, open, onClo
 
         {requiresAuthorization && (
           <Alert severity="warning" icon={<Warning />} sx={{ mb: 2 }}>
-            <Typography variant="subtitle2" fontWeight="bold">Authorization Required</Typography>
+            <Typography variant="subtitle2" fontWeight="bold">مطلوب تصريح</Typography>
             <Typography variant="body2">
-              Discounts over 10% require administrator authorization.
+              الخصومات التي تتجاوز ١٠٪ تحتاج تصريح المدير.
               {user?.role !== 'Administrator' && ' Please contact an administrator.'}
             </Typography>
           </Alert>
@@ -107,7 +107,7 @@ export const DiscountForm: React.FC<DiscountFormProps> = ({ invoice, open, onClo
             <TextField
               fullWidth
               required
-              label="Discount Percentage"
+              label="نسبة الخصم"
               type="number"
               value={discountPercentage}
               onChange={(e) => setDiscountPercentage(parseFloat(e.target.value))}
@@ -122,17 +122,17 @@ export const DiscountForm: React.FC<DiscountFormProps> = ({ invoice, open, onClo
               required
               multiline
               rows={3}
-              label="Reason for Discount"
+              label="سبب الخصم"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               disabled={loading}
-              placeholder="Explain why this discount is being applied..."
+              placeholder="اذكر سبب تطبيق هذا الخصم..."
             />
           </Grid>
           <Grid item xs={12}>
             <Box sx={{ p: 2, bgcolor: 'background.default', borderRadius: 1 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                <Typography>Original Total:</Typography>
+                <Typography>الإجمالي قبل الخصم:</Typography>
                 <Typography>${invoice.total.toFixed(2)}</Typography>
               </Box>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
@@ -140,7 +140,7 @@ export const DiscountForm: React.FC<DiscountFormProps> = ({ invoice, open, onClo
                 <Typography color="error">-${discountAmount.toFixed(2)}</Typography>
               </Box>
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="h6">New Total:</Typography>
+                <Typography variant="h6">الإجمالي بعد الخصم:</Typography>
                 <Typography variant="h6" color="primary">${newTotal.toFixed(2)}</Typography>
               </Box>
             </Box>
@@ -148,7 +148,7 @@ export const DiscountForm: React.FC<DiscountFormProps> = ({ invoice, open, onClo
         </Grid>
       </DialogContent>
       <DialogActions>
-        <Button onClick={() => onClose(false)} disabled={loading}>Cancel</Button>
+        <Button onClick={() => onClose(false)} disabled={loading}>إلغاء</Button>
         <Button
           onClick={handleSubmit}
           variant="contained"
@@ -160,7 +160,7 @@ export const DiscountForm: React.FC<DiscountFormProps> = ({ invoice, open, onClo
           }
           startIcon={loading ? <CircularProgress size={20} /> : null}
         >
-          {loading ? 'Applying...' : 'Apply Discount'}
+          {loading ? 'Applying...' : 'تطبيق خصم'}
         </Button>
       </DialogActions>
     </Dialog>

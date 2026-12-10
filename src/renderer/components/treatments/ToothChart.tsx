@@ -187,38 +187,38 @@ export const ToothChart: React.FC<ToothChartProps> = ({
     <Paper sx={{ p: 3 }}>
       <Box sx={{ mb: 2 }}>
         <Typography variant="h6" gutterBottom>
-          Dental Chart
+          مخطط الأسنان
         </Typography>
         {showLabels && (
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2 }}>
-            <Chip label="Healthy" size="small" sx={{ bgcolor: '#ffffff', border: '1px solid #ccc' }} />
-            <Chip label="Cavity" size="small" sx={{ bgcolor: '#ff9800', color: '#fff' }} />
-            <Chip label="Filled" size="small" sx={{ bgcolor: '#9e9e9e', color: '#fff' }} />
-            <Chip label="Crown" size="small" sx={{ bgcolor: '#ffd700' }} />
-            <Chip label="Missing" size="small" sx={{ bgcolor: '#f44336', color: '#fff' }} />
-            <Chip label="Root Canal" size="small" sx={{ bgcolor: '#e91e63', color: '#fff' }} />
-            <Chip label="Implant" size="small" sx={{ bgcolor: '#4caf50', color: '#fff' }} />
+            <Chip label="سليم" size="small" sx={{ bgcolor: '#ffffff', border: '1px solid #ccc' }} />
+            <Chip label="تسوس" size="small" sx={{ bgcolor: '#ff9800', color: '#fff' }} />
+            <Chip label="حشو" size="small" sx={{ bgcolor: '#9e9e9e', color: '#fff' }} />
+            <Chip label="تاج" size="small" sx={{ bgcolor: '#ffd700' }} />
+            <Chip label="مفقود" size="small" sx={{ bgcolor: '#f44336', color: '#fff' }} />
+            <Chip label="علاج عصب" size="small" sx={{ bgcolor: '#e91e63', color: '#fff' }} />
+            <Chip label="زرعة" size="small" sx={{ bgcolor: '#4caf50', color: '#fff' }} />
             {selectable && (
-              <Chip label="Selected" size="small" sx={{ bgcolor: '#1976d2', color: '#fff' }} />
+              <Chip label="محدد" size="small" sx={{ bgcolor: '#1976d2', color: '#fff' }} />
             )}
           </Box>
         )}
       </Box>
 
-      {/* Upper Jaw */}
+      {/* الفك العلوي */}
       <Box sx={{ mb: 3 }}>
         <Typography variant="subtitle2" align="center" gutterBottom>
-          Upper Jaw
+          الفك العلوي
         </Typography>
         <Grid container spacing={2} justifyContent="center">
           <Grid item>
-            {renderQuadrant(upperRight, 'Upper Right')}
+            {renderQuadrant(upperRight, 'أعلى يمين')}
           </Grid>
           <Grid item>
             <Box sx={{ width: 20 }} /> {/* Spacer */}
           </Grid>
           <Grid item>
-            {renderQuadrant(upperLeft, 'Upper Left')}
+            {renderQuadrant(upperLeft, 'أعلى يسار')}
           </Grid>
         </Grid>
       </Box>
@@ -226,20 +226,20 @@ export const ToothChart: React.FC<ToothChartProps> = ({
       {/* Divider */}
       <Box sx={{ borderTop: '2px dashed #ccc', my: 2 }} />
 
-      {/* Lower Jaw */}
+      {/* الفك السفلي */}
       <Box>
         <Typography variant="subtitle2" align="center" gutterBottom>
-          Lower Jaw
+          الفك السفلي
         </Typography>
         <Grid container spacing={2} justifyContent="center">
           <Grid item>
-            {renderQuadrant(lowerRight, 'Lower Right')}
+            {renderQuadrant(lowerRight, 'أسفل يمين')}
           </Grid>
           <Grid item>
             <Box sx={{ width: 20 }} /> {/* Spacer */}
           </Grid>
           <Grid item>
-            {renderQuadrant(lowerLeft, 'Lower Left')}
+            {renderQuadrant(lowerLeft, 'أسفل يسار')}
           </Grid>
         </Grid>
       </Box>
@@ -247,7 +247,7 @@ export const ToothChart: React.FC<ToothChartProps> = ({
       {selectedTeeth.length > 0 && (
         <Box sx={{ mt: 3, p: 2, bgcolor: 'primary.light', borderRadius: 1 }}>
           <Typography variant="body2" fontWeight="bold">
-            Selected Teeth: {selectedTeeth.sort((a, b) => a - b).join(', ')}
+            الأسنان المحددة: {selectedTeeth.sort((a, b) => a - b).join(', ')}
           </Typography>
         </Box>
       )}

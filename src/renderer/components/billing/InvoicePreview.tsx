@@ -1,3 +1,5 @@
+import { invoiceStatusLabel } from './invoiceStatus';
+import { formatArabicDate } from '../../utils/format';
 import { downloadFile } from '../../utils/downloadFile';
 import React, { useState, useEffect } from 'react';
 import {
@@ -102,10 +104,10 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
       if (response.success && response.data) {
         setInvoice(response.data);
       } else {
-        setError(response.error || 'Failed to load invoice');
+        setError(response.error || 'فشل تحميل الفاتورة');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال');
     } finally {
       setLoading(false);
     }
@@ -120,12 +122,12 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
       const response = await ipcClient.generateInvoicePDF(invoiceId);
       if (response.success && response.data) {
         downloadFile(response.data, 'application/pdf', `${invoice?.invoiceNumber || 'invoice'}.pdf`);
-        alert('Invoice PDF downloaded');
+        alert('تم تنزيل ملف الفاتورة');
       } else {
-        setError(response.error || 'Failed to generate PDF');
+        setError(response.error || 'فشل إنشاء ملف PDF');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال');
     } finally {
       setExporting(false);
     }
@@ -155,9 +157,9 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Typography variant="h5">Invoice Preview</Typography>
+          <Typography variant="h5">معاينة الفاتورة</Typography>
           <Button startIcon={<Close />} onClick={onClose}>
-            Close
+            إغلاق
           </Button>
         </Box>
       </DialogTitle>
@@ -169,7 +171,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
           {/* Header */}
           <Box sx={{ mb: 4 }}>
             <Typography variant="h4" gutterBottom>
-              INVOICE
+              فاتورة
             </Typography>
             <Grid container spacing={2}>
               <Grid item xs={6}>
@@ -197,13 +199,13 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
               </Grid>
               <Grid item xs={6} sx={{ textAlign: 'right' }}>
                 <Typography variant="h6">
-                  Invoice #: {invoice.invoiceNumber}
+                  رقم الفاتورة: {invoice.invoiceNumber}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Date: {new Date(invoice.invoiceDate).toLocaleDateString()}
+                  التاريخ: {formatArabicDate(invoice.invoiceDate)}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Status: {invoice.status}
+                  الحالة: {invoiceStatusLabel(invoice.status)}
                 </Typography>
               </Grid>
             </Grid>
@@ -214,7 +216,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
           {/* Patient Information */}
           <Box sx={{ mb: 4 }}>
             <Typography variant="h6" gutterBottom>
-              Bill To:
+              إلى:
             </Typography>
             <Typography variant="body1" fontWeight="bold">
               {invoice.patientName}
@@ -236,10 +238,10 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
             <Table>
               <TableHead>
                 <TableRow>
-                  <TableCell><strong>Description</strong></TableCell>
-                  <TableCell align="right"><strong>Quantity</strong></TableCell>
-                  <TableCell align="right"><strong>Unit Price</strong></TableCell>
-                  <TableCell align="right"><strong>Total</strong></TableCell>
+                  <TableCell><strong>الوصف</strong></TableCell>
+                  <TableCell align="right"><strong>الكمية</strong></TableCell>
+                  <TableCell align="right"><strong>سعر الوحدة</strong></TableCell>
+                  <TableCell align="right"><strong>الإجمالي</strong></TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -259,7 +261,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 3 }}>
             <Box sx={{ width: '300px' }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                <Typography>Subtotal:</Typography>
+                <Typography>المجموع الفرعي:</Typography>
                 <Typography>{money(invoice.subtotal)}</Typography>
               </Box>
               {invoice.discountPercentage && invoice.discountPercentage > 0 && (
@@ -269,12 +271,12 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
                 </Box>
               )}
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                <Typography>Tax ({invoice.taxRate}%):</Typography>
+                <Typography>الضريبة ({invoice.taxRate}%):</Typography>
                 <Typography>{money(invoice.taxAmount)}</Typography>
               </Box>
               <Divider sx={{ my: 1 }} />
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-                <Typography variant="h6">Total:</Typography>
+                <Typography variant="h6">الإجمالي:</Typography>
                 <Typography variant="h6" color="primary">
                   {money(invoice.total)}
                 </Typography>
@@ -283,7 +285,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
                 <>
                   <Divider sx={{ my: 1 }} />
                   <Typography variant="subtitle2" gutterBottom>
-                    Payments:
+                    المدفوعات:
                   </Typography>
                   {invoice.payments.map((payment) => (
                     <Box key={payment.id} sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
@@ -295,7 +297,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
                   ))}
                   <Divider sx={{ my: 1 }} />
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <Typography variant="h6">Balance Due:</Typography>
+                    <Typography variant="h6">المتبقي المستحق:</Typography>
                     <Typography variant="h6" color={invoice.balance > 0 ? 'error' : 'success'}>
                       {money(invoice.balance)}
                     </Typography>
@@ -309,7 +311,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
           {invoice.notes && (
             <Box sx={{ mt: 3 }}>
               <Typography variant="subtitle2" gutterBottom>
-                Notes:
+                ملاحظات:
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 {invoice.notes}
@@ -320,20 +322,20 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
           {/* Footer */}
           <Box sx={{ mt: 4, pt: 2, borderTop: '1px solid #e0e0e0' }}>
             <Typography variant="body2" color="text.secondary" align="center">
-              Thank you for your business!
+              شكراً لتعاملكم معنا
             </Typography>
           </Box>
         </Paper>
       </DialogContent>
 
       <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={onClose}>Close</Button>
+        <Button onClick={onClose}>إغلاق</Button>
         <Button
           variant="outlined"
           startIcon={<Print />}
           onClick={handlePrint}
         >
-          Print
+          طباعة
         </Button>
         <Button
           variant="contained"
@@ -341,7 +343,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
           onClick={handleExportPDF}
           disabled={exporting}
         >
-          {exporting ? 'Exporting...' : 'Export PDF'}
+          {exporting ? 'Exporting...' : 'تصدير PDF'}
         </Button>
       </DialogActions>
     </Dialog>

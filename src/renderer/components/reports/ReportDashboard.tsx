@@ -27,7 +27,8 @@ interface KPIData {
   appointmentUtilization: number;
 }
 
-const money = (value?: number) => `$${(value || 0).toFixed(2)}`;
+const money = (value: number | undefined, currency: string) =>
+  `${(value || 0).toFixed(2)} ${currency}`.trim();
 
 /** One figure on the board: tinted icon tile, label, value and an optional note. */
 const StatCard: React.FC<{
@@ -130,6 +131,7 @@ export const ReportDashboard: React.FC = () => {
   const [kpis, setKpis] = useState<KPIData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [currency, setCurrency] = useState('');
 
   useEffect(() => {
     loadDashboardData();
@@ -140,6 +142,11 @@ export const ReportDashboard: React.FC = () => {
     setError('');
     try {
       const today = new Date().toISOString().split('T')[0];
+
+      const settings = await ipcClient.getClinicSettings();
+      if (settings.success && settings.data) {
+        setCurrency((settings.data as any).currencySymbol || '');
+      }
 
       const analyticsResponse = await ipcClient.getDashboardAnalytics(today);
       if (analyticsResponse.success && analyticsResponse.data) {
@@ -196,7 +203,7 @@ export const ReportDashboard: React.FC = () => {
       >
         <StatCard
           label="إيراد اليوم"
-          value={money(analytics?.dailyRevenue)}
+          value={money(analytics?.dailyRevenue, currency)}
           icon={<Payments sx={{ fontSize: 20 }} />}
         />
         <StatCard
@@ -231,7 +238,7 @@ export const ReportDashboard: React.FC = () => {
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '12px' }}>
         <KpiCard
           label="متوسط قيمة العلاج"
-          value={money(kpis?.averageTreatmentValue)}
+          value={money(kpis?.averageTreatmentValue, currency)}
           note="لكل خطة علاج"
         />
         <KpiCard

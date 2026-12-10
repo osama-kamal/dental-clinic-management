@@ -45,7 +45,7 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
   const handleSubmit = async () => {
     if (!invoice || !user) return;
     if (amount <= 0 || amount > invoice.balance) {
-      setError('Invalid payment amount');
+      setError('قيمة الدفعة غير صحيحة');
       return;
     }
 
@@ -62,10 +62,10 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
       if (response.success) {
         onClose(true);
       } else {
-        setError(response.error || 'Failed to record payment');
+        setError(response.error || 'فشل تسجيل الدفعة');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال');
     } finally {
       setLoading(false);
     }
@@ -75,10 +75,10 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
 
   return (
     <Dialog open={open} onClose={() => onClose(false)} maxWidth="sm" fullWidth>
-      <DialogTitle>Record Payment</DialogTitle>
+      <DialogTitle>تسجيل دفعة</DialogTitle>
       <DialogContent>
         <Box sx={{ mb: 2, mt: 1 }}>
-          <Typography variant="subtitle2" color="text.secondary">Invoice</Typography>
+          <Typography variant="subtitle2" color="text.secondary">فاتورة</Typography>
           <Typography variant="body1" fontWeight="bold">
             {invoice.invoiceNumber} - {invoice.patientName}
           </Typography>
@@ -94,7 +94,7 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
             <TextField
               fullWidth
               required
-              label="Payment Amount"
+              label="قيمة الدفعة"
               type="number"
               value={amount}
               onChange={(e) => setAmount(parseFloat(e.target.value))}
@@ -105,29 +105,29 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
           </Grid>
           <Grid item xs={12}>
             <FormControl fullWidth required>
-              <InputLabel>Payment Method</InputLabel>
+              <InputLabel>طريقة الدفع</InputLabel>
               <Select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 disabled={loading}
-                label="Payment Method"
+                label="طريقة الدفع"
               >
-                <MenuItem value="Cash">Cash</MenuItem>
-                <MenuItem value="Credit Card">Credit Card</MenuItem>
-                <MenuItem value="Debit Card">Debit Card</MenuItem>
-                <MenuItem value="Check">Check</MenuItem>
-                <MenuItem value="Insurance">Insurance</MenuItem>
+                <MenuItem value="Cash">نقدي</MenuItem>
+                <MenuItem value="بطاقة ائتمان">بطاقة ائتمان</MenuItem>
+                <MenuItem value="بطاقة خصم">بطاقة خصم</MenuItem>
+                <MenuItem value="Check">شيك</MenuItem>
+                <MenuItem value="Insurance">تأمين</MenuItem>
               </Select>
             </FormControl>
           </Grid>
           <Grid item xs={12}>
             <TextField
               fullWidth
-              label="Reference Number"
+              label="رقم المرجع"
               value={reference}
               onChange={(e) => setReference(e.target.value)}
               disabled={loading}
-              placeholder="Check #, Transaction ID, etc."
+              placeholder="رقم الشيك أو رقم العملية..."
             />
           </Grid>
           <Grid item xs={12}>
@@ -135,7 +135,7 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
               fullWidth
               multiline
               rows={2}
-              label="Notes"
+              label="ملاحظات"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               disabled={loading}
@@ -144,14 +144,14 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
         </Grid>
       </DialogContent>
       <DialogActions>
-        <Button onClick={() => onClose(false)} disabled={loading}>Cancel</Button>
+        <Button onClick={() => onClose(false)} disabled={loading}>إلغاء</Button>
         <Button
           onClick={handleSubmit}
           variant="contained"
           disabled={loading || amount <= 0}
           startIcon={loading ? <CircularProgress size={20} /> : null}
         >
-          {loading ? 'Recording...' : 'Record Payment'}
+          {loading ? 'Recording...' : 'تسجيل دفعة'}
         </Button>
       </DialogActions>
     </Dialog>

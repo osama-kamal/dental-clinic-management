@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { appointmentStatusLabel } from './statusLabels';
 import {
   Box,
   Paper,
@@ -165,7 +166,7 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
 
   const formatDateHeader = () => {
     if (viewMode === 'day') {
-      return currentDate.toLocaleDateString('en-US', {
+      return currentDate.toLocaleDateString('ar-EG', {
         weekday: 'long',
         year: 'numeric',
         month: 'long',
@@ -173,16 +174,16 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
       });
     } else if (viewMode === 'week') {
       const { startDate, endDate } = getDateRange();
-      return `${startDate.toLocaleDateString('en-US', {
+      return `${startDate.toLocaleDateString('ar-EG', {
         month: 'short',
         day: 'numeric',
-      })} - ${endDate.toLocaleDateString('en-US', {
+      })} - ${endDate.toLocaleDateString('ar-EG', {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
       })}`;
     } else {
-      return currentDate.toLocaleDateString('en-US', {
+      return currentDate.toLocaleDateString('ar-EG', {
         year: 'numeric',
         month: 'long',
       });
@@ -293,7 +294,7 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
                   align="center"
                   sx={{ mb: { xs: 0, md: 1 }, fontWeight: isToday ? 'bold' : 'normal' }}
                 >
-                  {day.toLocaleDateString('en-US', { weekday: 'short' })}
+                  {day.toLocaleDateString('ar-EG', { weekday: 'short' })}
                 </Typography>
                 <Typography variant="h6" align="center" sx={{ mb: { xs: 0, md: 2 } }}>
                   {day.getDate()}
@@ -349,7 +350,7 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
             minWidth: { xs: 560, md: 0 },
           }}
         >
-        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+        {['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'].map((day) => (
           <Box key={day} sx={{ p: 1, textAlign: 'center', fontWeight: 'bold' }}>
             <Typography variant="caption">{day}</Typography>
           </Box>
@@ -408,10 +409,10 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <CalendarMonth color="primary" fontSize="large" />
-          <Typography variant="h4">Appointments</Typography>
+          <Typography variant="h4">المواعيد</Typography>
         </Box>
         <Button variant="contained" startIcon={<Add />} onClick={onAddAppointment}>
-          New Appointment
+          موعد جديد
         </Button>
       </Box>
 
@@ -428,7 +429,7 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
               <ChevronLeft />
             </IconButton>
             <Button startIcon={<Today />} onClick={goToToday} variant="outlined" size="small">
-              Today
+              اليوم
             </Button>
             <IconButton onClick={navigateNext}>
               <ChevronRight />
@@ -442,19 +443,19 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
               variant={viewMode === 'day' ? 'contained' : 'outlined'}
               onClick={() => setViewMode('day')}
             >
-              Day
+              يوم
             </Button>
             <Button
               variant={viewMode === 'week' ? 'contained' : 'outlined'}
               onClick={() => setViewMode('week')}
             >
-              Week
+              أسبوع
             </Button>
             <Button
               variant={viewMode === 'month' ? 'contained' : 'outlined'}
               onClick={() => setViewMode('month')}
             >
-              Month
+              شهر
             </Button>
           </ButtonGroup>
         </Box>
@@ -467,7 +468,7 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
             (status) => (
               <Chip
                 key={status}
-                label={status}
+                label={appointmentStatusLabel(status)}
                 size="small"
                 sx={{
                   bgcolor: getStatusColor(status),

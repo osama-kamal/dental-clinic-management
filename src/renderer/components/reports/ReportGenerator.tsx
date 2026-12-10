@@ -66,7 +66,7 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
           break;
         case 'visit-history':
           if (!parameters.patientId) {
-            setError('Please enter a patient ID');
+            setError('أدخل رقم المريض');
             setLoading(false);
             return;
           }
@@ -76,7 +76,7 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
           response = await ipcClient.getInventoryReport();
           break;
         default:
-          setError('Invalid report type');
+          setError('نوع التقرير غير صحيح');
           setLoading(false);
           return;
       }
@@ -85,10 +85,10 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
         setReport(response.data);
         onReportGenerated?.(response.data, reportType);
       } else {
-        setError(response.error || 'Failed to generate report');
+        setError(response.error || 'فشل إنشاء التقرير');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال');
     } finally {
       setLoading(false);
     }
@@ -101,12 +101,12 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
       const response = await ipcClient.exportReportToPDF(report, reportType);
       if (response.success && response.data) {
         downloadFile(response.data, 'application/pdf', `${reportType}-report.pdf`);
-        alert('Report PDF downloaded');
+        alert('تم تنزيل ملف PDF');
       } else {
-        setError(response.error || 'Failed to export PDF');
+        setError(response.error || 'فشل تصدير PDF');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال');
     }
   };
 
@@ -117,12 +117,12 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
       const response = await ipcClient.exportReportToCSV(report, reportType);
       if (response.success && response.data !== undefined) {
         downloadFile(response.data, 'text/csv', `${reportType}-report.csv`);
-        alert('Report CSV downloaded');
+        alert('تم تنزيل ملف CSV');
       } else {
-        setError(response.error || 'Failed to export CSV');
+        setError(response.error || 'فشل تصدير CSV');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال');
     }
   };
 
@@ -133,7 +133,7 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
           <Grid item xs={12} sm={6}>
             <TextField
               fullWidth
-              label="Date"
+              label="التاريخ"
               type="date"
               value={parameters.date}
               onChange={(e) => handleParameterChange('date', e.target.value)}
@@ -148,7 +148,7 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
             <Grid item xs={12} sm={4}>
               <TextField
                 fullWidth
-                label="Start Date"
+                label="من تاريخ"
                 type="date"
                 value={parameters.startDate}
                 onChange={(e) => handleParameterChange('startDate', e.target.value)}
@@ -158,7 +158,7 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
             <Grid item xs={12} sm={4}>
               <TextField
                 fullWidth
-                label="End Date"
+                label="إلى تاريخ"
                 type="date"
                 value={parameters.endDate}
                 onChange={(e) => handleParameterChange('endDate', e.target.value)}
@@ -167,15 +167,15 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
             </Grid>
             <Grid item xs={12} sm={4}>
               <FormControl fullWidth>
-                <InputLabel>Group By</InputLabel>
+                <InputLabel>التجميع حسب</InputLabel>
                 <Select
                   value={parameters.groupBy}
                   onChange={(e) => handleParameterChange('groupBy', e.target.value)}
-                  label="Group By"
+                  label="التجميع حسب"
                 >
-                  <MenuItem value="date">Date</MenuItem>
-                  <MenuItem value="dentist">Dentist</MenuItem>
-                  <MenuItem value="treatment">Treatment Type</MenuItem>
+                  <MenuItem value="date">التاريخ</MenuItem>
+                  <MenuItem value="dentist">الطبيب</MenuItem>
+                  <MenuItem value="treatment">نوع العلاج</MenuItem>
                 </Select>
               </FormControl>
             </Grid>
@@ -187,10 +187,10 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
           <Grid item xs={12} sm={6}>
             <TextField
               fullWidth
-              label="Patient ID"
+              label="رقم المريض"
               value={parameters.patientId}
               onChange={(e) => handleParameterChange('patientId', e.target.value)}
-              placeholder="Enter patient ID"
+              placeholder="أدخل رقم المريض"
             />
           </Grid>
         );
@@ -199,7 +199,7 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
         return (
           <Grid item xs={12}>
             <Typography variant="body2" color="text.secondary">
-              No parameters required for inventory report
+              لا يحتاج تقرير المخزون إلى بيانات إضافية
             </Typography>
           </Grid>
         );
@@ -212,10 +212,10 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
   return (
     <Box>
       <Typography variant="h4" gutterBottom>
-        Report Generator
+        مولّد التقارير
       </Typography>
       <Typography variant="body2" color="text.secondary" gutterBottom>
-        Generate and export various reports
+        أنشئ وصدّر تقارير مختلفة
       </Typography>
 
       {error && <Alert severity="error" sx={{ mt: 2, mb: 2 }}>{error}</Alert>}
@@ -224,16 +224,16 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
         <Grid container spacing={3}>
           <Grid item xs={12}>
             <FormControl fullWidth>
-              <InputLabel>Report Type</InputLabel>
+              <InputLabel>نوع التقرير</InputLabel>
               <Select
                 value={reportType}
                 onChange={(e) => setReportType(e.target.value as ReportType)}
-                label="Report Type"
+                label="نوع التقرير"
               >
-                <MenuItem value="daily-appointments">Daily Appointments Report</MenuItem>
-                <MenuItem value="revenue">Revenue Report</MenuItem>
-                <MenuItem value="visit-history">Patient Visit History</MenuItem>
-                <MenuItem value="inventory">Inventory Report</MenuItem>
+                <MenuItem value="daily-appointments">تقرير المواعيد اليومية</MenuItem>
+                <MenuItem value="revenue">تقرير الإيرادات</MenuItem>
+                <MenuItem value="visit-history">سجل زيارات المريض</MenuItem>
+                <MenuItem value="inventory">تقرير المخزون</MenuItem>
               </Select>
             </FormControl>
           </Grid>
@@ -248,7 +248,7 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
               disabled={loading}
               fullWidth
             >
-              {loading ? 'Generating...' : 'Generate Report'}
+              {loading ? 'Generating...' : 'إنشاء التقرير'}
             </Button>
           </Grid>
         </Grid>
@@ -257,21 +257,21 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenera
       {report && (
         <Paper sx={{ p: 3, mt: 3 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-            <Typography variant="h6">Report Generated</Typography>
+            <Typography variant="h6">تم إنشاء التقرير</Typography>
             <Box sx={{ display: 'flex', gap: 1 }}>
               <Button
                 variant="outlined"
                 startIcon={<PictureAsPdf />}
                 onClick={handleExportPDF}
               >
-                Export PDF
+                تصدير PDF
               </Button>
               <Button
                 variant="outlined"
                 startIcon={<TableChart />}
                 onClick={handleExportCSV}
               >
-                Export CSV
+                تصدير CSV
               </Button>
             </Box>
           </Box>

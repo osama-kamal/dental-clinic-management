@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { appointmentStatusLabel } from './statusLabels';
 import {
   Box,
   Paper,
@@ -135,7 +136,7 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
 
         if (hasConflict) {
           setConflictError(
-            'Time conflict detected! This dentist already has an appointment during this time.'
+            'يوجد تعارض في المواعيد: هذا الطبيب لديه موعد آخر في نفس الوقت.'
           );
         } else {
           setConflictError('');
@@ -238,10 +239,10 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
         <Typography variant="h4">
-          {appointment ? 'Edit Appointment' : 'New Appointment'}
+          {appointment ? 'تعديل الموعد' : 'موعد جديد'}
         </Typography>
         <Button variant="outlined" startIcon={<Cancel />} onClick={() => onClose(false)}>
-          Cancel
+          إلغاء
         </Button>
       </Box>
 
@@ -262,12 +263,12 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
           <Grid container spacing={3}>
             <Grid item xs={12} sm={6}>
               <FormControl fullWidth required error={!!errors.patientId}>
-                <InputLabel>Patient</InputLabel>
+                <InputLabel>المريض</InputLabel>
                 <Select
                   value={formData.patientId}
                   onChange={handleChange('patientId') as any}
                   disabled={loading}
-                  label="Patient"
+                  label="المريض"
                 >
                   {patients.map((patient) => (
                     <MenuItem key={patient.id} value={patient.id}>
@@ -285,12 +286,12 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
 
             <Grid item xs={12} sm={6}>
               <FormControl fullWidth required error={!!errors.dentistId}>
-                <InputLabel>Dentist</InputLabel>
+                <InputLabel>الطبيب</InputLabel>
                 <Select
                   value={formData.dentistId}
                   onChange={handleChange('dentistId') as any}
                   disabled={loading}
-                  label="Dentist"
+                  label="الطبيب"
                 >
                   {dentists.map((dentist) => (
                     <MenuItem key={dentist.id} value={dentist.id}>
@@ -310,7 +311,7 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
               <TextField
                 fullWidth
                 required
-                label="Date"
+                label="التاريخ"
                 type="date"
                 value={formData.appointmentDate}
                 onChange={handleChange('appointmentDate')}
@@ -328,7 +329,7 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
               <TextField
                 fullWidth
                 required
-                label="Start Time"
+                label="وقت البداية"
                 type="time"
                 value={formData.startTime}
                 onChange={handleChange('startTime')}
@@ -343,7 +344,7 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
               <TextField
                 fullWidth
                 required
-                label="End Time"
+                label="وقت النهاية"
                 type="time"
                 value={formData.endTime}
                 onChange={handleChange('endTime')}
@@ -357,20 +358,20 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
             {appointment && (
               <Grid item xs={12} sm={6}>
                 <FormControl fullWidth>
-                  <InputLabel>Status</InputLabel>
+                  <InputLabel>الحالة</InputLabel>
                   <Select
                     value={formData.status}
                     onChange={handleChange('status') as any}
                     disabled={loading}
-                    label="Status"
+                    label="الحالة"
                   >
-                    <MenuItem value="Scheduled">Scheduled</MenuItem>
-                    <MenuItem value="Confirmed">Confirmed</MenuItem>
-                    <MenuItem value="Arrived">Arrived</MenuItem>
-                    <MenuItem value="In Chair">In Chair</MenuItem>
-                    <MenuItem value="Completed">Completed</MenuItem>
-                    <MenuItem value="Cancelled">Cancelled</MenuItem>
-                    <MenuItem value="No-Show">No-Show</MenuItem>
+                    <MenuItem value="Scheduled">{appointmentStatusLabel('Scheduled')}</MenuItem>
+                    <MenuItem value="Confirmed">{appointmentStatusLabel('Confirmed')}</MenuItem>
+                    <MenuItem value="Arrived">{appointmentStatusLabel('Arrived')}</MenuItem>
+                    <MenuItem value="In Chair">{appointmentStatusLabel('In Chair')}</MenuItem>
+                    <MenuItem value="Completed">{appointmentStatusLabel('Completed')}</MenuItem>
+                    <MenuItem value="Cancelled">{appointmentStatusLabel('Cancelled')}</MenuItem>
+                    <MenuItem value="No-Show">{appointmentStatusLabel('No-Show')}</MenuItem>
                   </Select>
                 </FormControl>
               </Grid>
@@ -381,7 +382,7 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
                 fullWidth
                 multiline
                 rows={3}
-                label="Reason for Visit"
+                label="سبب الزيارة"
                 value={formData.reason}
                 onChange={handleChange('reason')}
                 disabled={loading}
@@ -391,7 +392,7 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
             <Grid item xs={12}>
               <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
                 <Button variant="outlined" onClick={() => onClose(false)} disabled={loading}>
-                  Cancel
+                  إلغاء
                 </Button>
                 <Button
                   type="submit"
@@ -399,7 +400,7 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment, o
                   startIcon={loading ? <CircularProgress size={20} /> : <Save />}
                   disabled={loading || !!conflictError}
                 >
-                  {loading ? 'Saving...' : 'Save Appointment'}
+                  {loading ? 'جارٍ الحفظ...' : 'حفظ الموعد'}
                 </Button>
               </Box>
             </Grid>

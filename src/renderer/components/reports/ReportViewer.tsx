@@ -32,7 +32,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
     return (
       <Paper sx={{ p: 3 }}>
         <Typography color="text.secondary" align="center">
-          No report to display. Generate a report to view it here.
+          لا يوجد تقرير لعرضه. أنشئ تقريراً ليظهر هنا.
         </Typography>
       </Paper>
     );
@@ -47,7 +47,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
         <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={12} sm={3}>
             <Paper sx={{ p: 2, textAlign: 'center' }}>
-              <Typography variant="body2" color="text.secondary">Total</Typography>
+              <Typography variant="body2" color="text.secondary">الإجمالي</Typography>
               <Typography variant="h4">{report.total || 0}</Typography>
             </Paper>
           </Grid>
@@ -76,10 +76,10 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>Time</TableCell>
-                  <TableCell>Patient</TableCell>
-                  <TableCell>Dentist</TableCell>
-                  <TableCell>Type</TableCell>
+                  <TableCell>الوقت</TableCell>
+                  <TableCell>المريض</TableCell>
+                  <TableCell>الطبيب</TableCell>
+                  <TableCell>النوع</TableCell>
                   <TableCell>Status</TableCell>
                 </TableRow>
               </TableHead>
@@ -107,14 +107,14 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
     return (
       <Box>
         <Typography variant="h6" gutterBottom>
-          Revenue Report
+          تقرير الإيرادات
         </Typography>
         <Typography variant="body2" color="text.secondary" gutterBottom>
           {new Date(report.dateRange?.start ?? report.startDate).toLocaleDateString()} - {new Date(report.dateRange?.end ?? report.endDate).toLocaleDateString()}
         </Typography>
 
         <Paper sx={{ p: 3, mb: 3, bgcolor: 'primary.light' }}>
-          <Typography variant="body2">Total Revenue</Typography>
+          <Typography variant="body2">إجمالي الإيراد</Typography>
           <Typography variant="h3" color="primary.contrastText">
             ${report.totalRevenue?.toFixed(2) || '0.00'}
           </Typography>
@@ -126,8 +126,8 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
               <TableHead>
                 <TableRow>
                   <TableCell>{report.groupBy && report.groupBy !== 'none' ? report.groupBy : 'Group'}</TableCell>
-                  <TableCell align="right">Revenue</TableCell>
-                  <TableCell align="right">Invoices</TableCell>
+                  <TableCell align="right">الإيراد</TableCell>
+                  <TableCell align="right">الفواتير</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -150,7 +150,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
     return (
       <Box>
         <Typography variant="h6" gutterBottom>
-          Patient Visit History
+          سجل زيارات المريض
         </Typography>
         <Typography variant="body2" color="text.secondary" gutterBottom>
           Patient: {report.patientName}
@@ -161,10 +161,10 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
             <Table>
               <TableHead>
                 <TableRow>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Type</TableCell>
-                  <TableCell>Dentist</TableCell>
-                  <TableCell>Treatment</TableCell>
+                  <TableCell>التاريخ</TableCell>
+                  <TableCell>النوع</TableCell>
+                  <TableCell>الطبيب</TableCell>
+                  <TableCell>العلاج</TableCell>
                   <TableCell>Status</TableCell>
                 </TableRow>
               </TableHead>
@@ -184,7 +184,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
             </Table>
           </TableContainer>
         ) : (
-          <Typography color="text.secondary">No visit history found</Typography>
+          <Typography color="text.secondary">لا يوجد سجل زيارات</Typography>
         )}
       </Box>
     );
@@ -194,26 +194,26 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
     return (
       <Box>
         <Typography variant="h6" gutterBottom>
-          Inventory Report
+          تقرير المخزون
         </Typography>
 
         {report.items && (
           <Grid container spacing={2} sx={{ mb: 3 }}>
             <Grid item xs={12} sm={4}>
               <Paper sx={{ p: 2, textAlign: 'center' }}>
-                <Typography variant="body2" color="text.secondary">Total Items</Typography>
+                <Typography variant="body2" color="text.secondary">عدد الأصناف</Typography>
                 <Typography variant="h4">{report.items.length}</Typography>
               </Paper>
             </Grid>
             <Grid item xs={12} sm={4}>
               <Paper sx={{ p: 2, textAlign: 'center', bgcolor: 'warning.light' }}>
-                <Typography variant="body2">Low Stock</Typography>
+                <Typography variant="body2">مخزون منخفض</Typography>
                 <Typography variant="h4">{report.lowStockCount || 0}</Typography>
               </Paper>
             </Grid>
             <Grid item xs={12} sm={4}>
               <Paper sx={{ p: 2, textAlign: 'center', bgcolor: 'success.light' }}>
-                <Typography variant="body2">Total Value</Typography>
+                <Typography variant="body2">القيمة الإجمالية</Typography>
                 <Typography variant="h4">${report.totalValue?.toFixed(2) || '0.00'}</Typography>
               </Paper>
             </Grid>
@@ -225,11 +225,11 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>Item Name</TableCell>
-                  <TableCell>Category</TableCell>
-                  <TableCell align="right">Quantity</TableCell>
-                  <TableCell align="right">Unit Cost</TableCell>
-                  <TableCell align="right">Total Value</TableCell>
+                  <TableCell>اسم الصنف</TableCell>
+                  <TableCell>التصنيف</TableCell>
+                  <TableCell align="right">الكمية</TableCell>
+                  <TableCell align="right">سعر الوحدة</TableCell>
+                  <TableCell align="right">القيمة الإجمالية</TableCell>
                   <TableCell>Status</TableCell>
                 </TableRow>
               </TableHead>
@@ -243,7 +243,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
                     <TableCell align="right">${item.totalValue?.toFixed(2)}</TableCell>
                     <TableCell>
                       <Chip 
-                        label={item.isLowStock ? 'Low Stock' : 'In Stock'} 
+                        label={item.isLowStock ? 'مخزون منخفض' : 'متوفر'} 
                         size="small" 
                         color={item.isLowStock ? 'warning' : 'success'}
                       />
@@ -269,7 +269,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, reportType }
       case 'inventory':
         return renderInventoryReport();
       default:
-        return <Typography>Unknown report type</Typography>;
+        return <Typography>نوع تقرير غير معروف</Typography>;
     }
   };
 

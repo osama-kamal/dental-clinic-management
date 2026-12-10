@@ -1,3 +1,4 @@
+import { invoiceStatusLabel } from './invoiceStatus';
 import { downloadFile } from '../../utils/downloadFile';
 import React, { useState, useEffect } from 'react';
 import {
@@ -73,10 +74,10 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       if (response.success && response.data) {
         setInvoices(response.data);
       } else {
-        setError(response.error || 'Failed to load invoices');
+        setError(response.error || 'فشل تحميل الفواتير');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال');
     } finally {
       setLoading(false);
     }
@@ -87,12 +88,12 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       const response = await ipcClient.generateInvoicePDF(invoiceId);
       if (response.success && response.data) {
         downloadFile(response.data, 'application/pdf', `${invoices.find((i) => i.id === invoiceId)?.invoiceNumber || 'invoice'}.pdf`);
-        alert('Invoice PDF downloaded');
+        alert('تم تنزيل ملف الفاتورة');
       } else {
-        setError(response.error || 'Failed to generate PDF');
+        setError(response.error || 'فشل إنشاء ملف PDF');
       }
     } catch (err) {
-      setError('Connection error');
+      setError('تعذر الاتصال');
     }
   };
 
@@ -112,17 +113,17 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
-        <Typography variant="h4">Invoices</Typography>
+        <Typography variant="h4">الفواتير</Typography>
         <Box sx={{ display: 'flex', gap: 1 }}>
           <Button
             variant="outlined"
             startIcon={<FilterList />}
             onClick={() => setShowFilters(!showFilters)}
           >
-            {showFilters ? 'Hide Filters' : 'Show Filters'}
+            {showFilters ? 'إخفاء الفلاتر' : 'إظهار الفلاتر'}
           </Button>
           <Button variant="contained" startIcon={<Add />} onClick={onAddInvoice}>
-            New Invoice
+            فاتورة جديدة
           </Button>
         </Box>
       </Box>
@@ -135,7 +136,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
             <Grid item xs={12} sm={6} md={3}>
               <TextField
                 fullWidth
-                label="Start Date"
+                label="من تاريخ"
                 type="date"
                 value={filters.startDate}
                 onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
@@ -146,7 +147,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
             <Grid item xs={12} sm={6} md={3}>
               <TextField
                 fullWidth
-                label="End Date"
+                label="إلى تاريخ"
                 type="date"
                 value={filters.endDate}
                 onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
@@ -172,7 +173,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
             <Grid item xs={12} sm={6} md={3}>
               <TextField
                 fullWidth
-                label="Patient Name"
+                label="اسم المريض"
                 value={filters.patientName}
                 onChange={(e) => setFilters({ ...filters, patientName: e.target.value })}
                 size="small"
@@ -192,13 +193,13 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
             <Table>
               <TableHead>
                 <TableRow>
-                  <TableCell>Invoice #</TableCell>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Patient</TableCell>
-                  <TableCell align="right">Total</TableCell>
-                  <TableCell align="right">Balance</TableCell>
+                  <TableCell>رقم الفاتورة</TableCell>
+                  <TableCell>التاريخ</TableCell>
+                  <TableCell>المريض</TableCell>
+                  <TableCell align="right">الإجمالي</TableCell>
+                  <TableCell align="right">المتبقي</TableCell>
                   <TableCell>Status</TableCell>
-                  <TableCell align="right">Actions</TableCell>
+                  <TableCell align="right">إجراءات</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -212,7 +213,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                       <TableCell align="right">${invoice.total.toFixed(2)}</TableCell>
                       <TableCell align="right">${invoice.balance.toFixed(2)}</TableCell>
                       <TableCell>
-                        <Chip label={invoice.status} color={getStatusColor(invoice.status)} size="small" />
+                        <Chip label={invoiceStatusLabel(invoice.status)} color={getStatusColor(invoice.status)} size="small" />
                       </TableCell>
                       <TableCell align="right">
                         <IconButton size="small" onClick={() => onViewInvoice?.(invoice)}>
@@ -232,14 +233,14 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                 {invoices.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={7} align="center">
-                      <Typography color="text.secondary">No invoices found</Typography>
+                      <Typography color="text.secondary">لا توجد فواتير</Typography>
                     </TableCell>
                   </TableRow>
                 )}
               </TableBody>
             </Table>
           </TableContainer>
-          <TablePagination
+          <TablePagination labelRowsPerPage="عدد الصفوف في الصفحة"
             rowsPerPageOptions={[10, 25, 50, 100]}
             component="div"
             count={invoices.length}

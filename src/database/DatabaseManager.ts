@@ -507,6 +507,26 @@ export class DatabaseManager {
           `);
         },
       },
+      {
+        version: 5,
+        up: (db: SqlJsDatabase) => {
+          // A treatment now belongs to the visit it was done in, while still sitting on the
+          // patient's plan, and the tooth is a number of its own instead of "(tooth 24)"
+          // inside the description text.
+          db.run(`
+            ALTER TABLE treatments ADD COLUMN visit_id TEXT REFERENCES visits(id);
+            ALTER TABLE treatments ADD COLUMN tooth_number INTEGER;
+            CREATE INDEX IF NOT EXISTS idx_treatments_visit ON treatments(visit_id);
+
+            -- Backfill the teeth the old screens wrote into the description, so existing
+            -- plans stop depending on that text.
+            UPDATE treatments
+            SET tooth_number = CAST(substr(description, instr(lower(description), '(tooth ') + 7, 2) AS INTEGER)
+            WHERE tooth_number IS NULL
+              AND instr(lower(description), '(tooth ') > 0;
+          `);
+        },
+      },
     ];
   }
 

@@ -71,12 +71,26 @@ async function seed(db: DatabaseManager, auth: AuthService, demoPassword: string
   // The day in progress: one visit finished, one patient waiting, one in the chair.
   const visits = new VisitService(db, appts);
   const finished = visits.openVisit({ appointmentId: booked[0].id, createdBy: dentist.id });
+  treatments.addTreatmentsToVisit(
+    finished.id,
+    [{ code: 'T16', description: 'حشو كومبوزيت', estimatedCost: 900, toothNumber: 16 }],
+    dentist.id
+  );
   visits.closeVisit(finished.id, { notes: 'حشوة كومبوزيت في الضرس العلوي الأيمن، والمريض مرتاح.' });
   appts.setStatus(booked[1].id, 'Arrived');
-  visits.openVisit({ appointmentId: booked[2].id, chiefComplaint: 'ألم في الضرس السفلي', createdBy: dentist.id });
+  const inChair = visits.openVisit({
+    appointmentId: booked[2].id,
+    chiefComplaint: 'ألم في الضرس السفلي',
+    createdBy: dentist.id,
+  });
+  treatments.addTreatmentsToVisit(
+    inChair.id,
+    [{ code: 'T46', description: 'علاج عصب', estimatedCost: 1800, toothNumber: 46 }],
+    dentist.id
+  );
 
   const plan = treatments.createTreatmentPlan(created[0].id, [
-    { code: 'D2391', description: 'Composite filling', estimatedCost: 900 },
+    { code: 'D2391', description: 'Composite filling', estimatedCost: 900, toothNumber: 26 },
     { code: 'D1110', description: 'Scaling and polishing', estimatedCost: 450 },
   ], dentist.id);
   treatments.completeTreatment(plan.treatments[0].id, { completedBy: dentist.id });

@@ -9,11 +9,12 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  MenuItem,
   Paper,
   TextField,
   Typography,
 } from '@mui/material';
-import { Add, CheckCircle } from '@mui/icons-material';
+import { Add, CheckCircle, MedicalServices } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { useAuth } from '../../context/AuthContext';
 import { G } from '../../theme/green';
@@ -29,6 +30,17 @@ interface VisitRow {
   chiefComplaint?: string;
   notes?: string;
 }
+
+interface VisitTreatment {
+  id: string;
+  code: string;
+  description: string;
+  estimatedCost: number;
+  status: string;
+  toothNumber?: number;
+}
+
+const TREATMENT_TYPES = ['حشو', 'تنظيف', 'خلع', 'علاج عصب', 'تركيب تاج', 'كشف'];
 
 interface VisitsPanelProps {
   patientId: string;
@@ -53,13 +65,29 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
   const [closing, setClosing] = useState<VisitRow | null>(null);
   const [notes, setNotes] = useState('');
   const [complaint, setComplaint] = useState('');
+  const [workByVisit, setWorkByVisit] = useState<Record<string, VisitTreatment[]>>({});
+  const [addingTo, setAddingTo] = useState<VisitRow | null>(null);
+  const [treatmentType, setTreatmentType] = useState(TREATMENT_TYPES[0]);
+  const [tooth, setTooth] = useState('');
+  const [cost, setCost] = useState('');
+  const [treatmentNotes, setTreatmentNotes] = useState('');
+  const [formError, setFormError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     const res = await ipcClient.getVisitsByPatient(patientId);
     if (res.success && Array.isArray(res.data)) {
-      setVisits(res.data as VisitRow[]);
+      const rows = res.data as VisitRow[];
+      setVisits(rows);
       setError('');
+      // What was actually done in each visit, so the row shows the work, not only the note.
+      const entries = await Promise.all(
+        rows.map(async (v) => {
+          const work = await ipcClient.getTreatmentsByVisit(v.id);
+          return [v.id, work.success && Array.isArray(work.data) ? (work.data as VisitTreatment[]) : []] as const;
+        })
+      );
+      setWorkByVisit(Object.fromEntries(entries));
     } else {
       setError(res.error || 'تعذر تحميل الزيارات');
     }
@@ -104,6 +132,55 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
       setClosing(null);
       setNotes('');
       setNotice('انتهت الزيارة');
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openAddTreatment = (visit: VisitRow) => {
+    setAddingTo(visit);
+    setTreatmentType(TREATMENT_TYPES[0]);
+    setTooth('');
+    setCost('');
+    setTreatmentNotes('');
+    setFormError('');
+  };
+
+  const saveTreatment = async () => {
+    if (!addingTo) return;
+    const parsedCost = Number(cost);
+    if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+      setFormError('اكتب تكلفة صحيحة');
+      return;
+    }
+    const parsedTooth = tooth.trim() ? Number(tooth) : undefined;
+    if (parsedTooth !== undefined && (!Number.isInteger(parsedTooth) || parsedTooth < 11 || parsedTooth > 48)) {
+      setFormError('رقم السن بين 11 و 48');
+      return;
+    }
+    setBusy(true);
+    setFormError('');
+    try {
+      const res = await ipcClient.addTreatmentsToVisit(
+        addingTo.id,
+        [
+          {
+            code: parsedTooth ? `T${parsedTooth}` : 'TRT',
+            description: treatmentType,
+            estimatedCost: parsedCost,
+            notes: treatmentNotes.trim() || undefined,
+            toothNumber: parsedTooth,
+          },
+        ],
+        user?.id || ''
+      );
+      if (!res.success) {
+        setFormError(res.error || 'تعذر تسجيل العلاج');
+        return;
+      }
+      setAddingTo(null);
+      setNotice('تم تسجيل العلاج في الزيارة وأضيف إلى خطة المريض');
       await load();
     } finally {
       setBusy(false);
@@ -196,6 +273,19 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
                 {v.notes ? (
                   <Typography sx={{ fontSize: 11.5, color: G.textSecondary }}>{v.notes}</Typography>
                 ) : null}
+                {(workByVisit[v.id] || []).length > 0 && (
+                  <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
+                    {(workByVisit[v.id] || []).map((t) => (
+                      <Chip
+                        key={t.id}
+                        size="small"
+                        icon={<MedicalServices sx={{ fontSize: 13 }} />}
+                        label={`${t.description}${t.toothNumber ? ` - سن ${t.toothNumber}` : ''}`}
+                        sx={{ height: 22, fontSize: 10.5, bgcolor: G.pageAlt, color: G.text }}
+                      />
+                    ))}
+                  </Box>
+                )}
               </Box>
               <Typography sx={{ fontSize: 11.5, color: G.textSecondary }} noWrap>
                 {v.dentistName || ''}
@@ -212,6 +302,18 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
                     color: v.status === 'Open' ? '#0f766e' : G.textSecondary,
                   }}
                 />
+                {v.status === 'Open' && canChart && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<MedicalServices fontSize="small" />}
+                    disabled={busy}
+                    onClick={() => openAddTreatment(v)}
+                    sx={{ borderColor: G.border, color: G.text, '&:hover': { borderColor: G.borderStrong, bgcolor: G.pageAlt } }}
+                  >
+                    علاج
+                  </Button>
+                )}
                 {v.status === 'Open' && canChart && (
                   <Button
                     size="small"
@@ -258,6 +360,73 @@ export const VisitsPanel: React.FC<VisitsPanelProps> = ({ patientId, patientName
             sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
           >
             إنهاء الزيارة
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!addingTo} onClose={() => setAddingTo(null)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontSize: 16, fontWeight: 700 }}>تسجيل علاج في الزيارة</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: 12, color: G.textSecondary, mb: 1.5 }}>
+            العلاج يُسجَّل داخل الزيارة ويظهر أيضًا في خطة {patientName}.
+          </Typography>
+          {formError && (
+            <Alert severity="error" sx={{ mb: 1.5 }}>
+              {formError}
+            </Alert>
+          )}
+          <TextField
+            select
+            fullWidth
+            label="نوع العلاج"
+            value={treatmentType}
+            onChange={(e) => setTreatmentType(e.target.value)}
+            sx={{ mb: 1.5 }}
+          >
+            {TREATMENT_TYPES.map((type) => (
+              <MenuItem key={type} value={type}>
+                {type}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Box sx={{ display: 'flex', gap: 1.5 }}>
+            <TextField
+              label="رقم السن"
+              placeholder="مثال: 24"
+              value={tooth}
+              onChange={(e) => setTooth(e.target.value.replace(/[^0-9]/g, ''))}
+              sx={{ flex: 1 }}
+              inputProps={{ dir: 'ltr' }}
+            />
+            <TextField
+              label="التكلفة"
+              value={cost}
+              onChange={(e) => setCost(e.target.value.replace(/[^0-9.]/g, ''))}
+              sx={{ flex: 1 }}
+              inputProps={{ dir: 'ltr' }}
+            />
+          </Box>
+          <TextField
+            fullWidth
+            multiline
+            minRows={2}
+            label="ملاحظات"
+            value={treatmentNotes}
+            onChange={(e) => setTreatmentNotes(e.target.value)}
+            sx={{ mt: 1.5 }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setAddingTo(null)} sx={{ color: G.textSecondary }}>
+            رجوع
+          </Button>
+          <Button
+            variant="contained"
+            onClick={saveTreatment}
+            disabled={busy}
+            sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
+          >
+            حفظ العلاج
           </Button>
         </DialogActions>
       </Dialog>

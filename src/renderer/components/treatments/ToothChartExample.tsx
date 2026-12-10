@@ -50,10 +50,10 @@ export const ToothChartExample: React.FC = () => {
     if (res.success && Array.isArray(res.data)) {
       for (const plan of res.data) {
         for (const t of plan.treatments || []) {
-          const match = /tooth (\d+)/i.exec(t.description || '');
-          if (match && t.status !== 'Cancelled') {
+          // The tooth is its own column now; older rows are backfilled by migration 5.
+          if (t.toothNumber && t.status !== 'Cancelled') {
             statuses.push({
-              toothNumber: Number(match[1]),
+              toothNumber: t.toothNumber,
               status: t.status === 'Completed' ? 'filled' : 'cavity',
               treatment: t.description,
             });
@@ -88,9 +88,10 @@ export const ToothChartExample: React.FC = () => {
       .sort((a, b) => a - b)
       .map((tooth) => ({
         code: `T${tooth}`,
-        description: `${treatmentType.trim()} (tooth ${tooth})`,
+        description: treatmentType.trim(),
         estimatedCost: unitCost,
         notes: notes.trim() || undefined,
+        toothNumber: tooth,
       }));
 
     setSaving(true);

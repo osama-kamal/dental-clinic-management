@@ -8,6 +8,10 @@ export interface TreatmentInput {
   description: string;
   estimatedCost: number;
   notes?: string;
+  /** The visit the work was done in. Omitted when the plan is written outside a session. */
+  visitId?: string;
+  /** FDI tooth number, 11-48. */
+  toothNumber?: number;
 }
 
 export interface MaterialUsage {
@@ -74,6 +78,9 @@ export class TreatmentService {
       if (treatment.estimatedCost === undefined || treatment.estimatedCost < 0) {
         throw new Error('Treatment estimated cost is required and must be non-negative');
       }
+      if (treatment.toothNumber !== undefined && treatment.toothNumber !== null) {
+        this.assertToothNumber(treatment.toothNumber);
+      }
     }
 
     // Verify patient exists
@@ -105,8 +112,8 @@ export class TreatmentService {
           this.db.executeUpdate(
             `INSERT INTO treatments (
               id, treatment_plan_id, code, description, estimated_cost,
-              status, notes, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              status, notes, visit_id, tooth_number, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               treatmentId,
               planId,
@@ -115,6 +122,8 @@ export class TreatmentService {
               treatment.estimatedCost,
               'Planned' as TreatmentStatus,
               treatment.notes?.trim() || null,
+              treatment.visitId || null,
+              treatment.toothNumber ?? null,
               now,
               now,
             ]
@@ -183,6 +192,122 @@ export class TreatmentService {
     } catch (error) {
       logger.error('Failed to retrieve patient treatment plans', { error, patientId });
       throw error;
+    }
+  }
+
+  /**
+   * Record treatments in the visit they were done in.
+   *
+   * The treatments join the patient's plan (the newest one, or a new plan if the patient has
+   * none yet) and carry the visit id, so the visit can list the work and the invoice can be
+   * pulled from that visit while the patient still sees one plan.
+   */
+  addTreatmentsToVisit(visitId: string, treatments: TreatmentInput[], createdBy: string): TreatmentPlan {
+    if (!visitId || visitId.trim() === '') {
+      throw new Error('Visit ID is required');
+    }
+    if (!treatments || treatments.length === 0) {
+      throw new Error('At least one treatment is required');
+    }
+    if (!createdBy) {
+      throw new Error('A user is required to record a treatment');
+    }
+
+    const visit = this.db.executeQueryOne<any>(
+      'SELECT id, patient_id, status FROM visits WHERE id = ?',
+      [visitId]
+    );
+    if (!visit) throw new Error('Visit not found');
+    if (visit.status === 'Closed') {
+      throw new Error('This visit is closed. Record the treatment in an open visit.');
+    }
+
+    for (const treatment of treatments) {
+      if (!treatment.code || treatment.code.trim() === '') {
+        throw new Error('Treatment code is required');
+      }
+      if (!treatment.description || treatment.description.trim() === '') {
+        throw new Error('Treatment description is required');
+      }
+      if (treatment.estimatedCost === undefined || treatment.estimatedCost < 0) {
+        throw new Error('Treatment estimated cost is required and must be non-negative');
+      }
+      if (treatment.toothNumber !== undefined && treatment.toothNumber !== null) {
+        this.assertToothNumber(treatment.toothNumber);
+      }
+    }
+
+    const patientId = visit.patient_id as string;
+    const planRow = this.db.executeQueryOne<any>(
+      'SELECT id FROM treatment_plans WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1',
+      [patientId]
+    );
+
+    const now = new Date().toISOString();
+    const planId = planRow?.id || randomUUID();
+    const addedCost = treatments.reduce((sum, t) => sum + t.estimatedCost, 0);
+
+    try {
+      this.db.executeTransaction(() => {
+        if (!planRow) {
+          this.db.executeUpdate(
+            `INSERT INTO treatment_plans (
+              id, patient_id, created_by, total_estimated_cost, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?)`,
+            [planId, patientId, createdBy, 0, now, now]
+          );
+        }
+
+        for (const treatment of treatments) {
+          this.db.executeUpdate(
+            `INSERT INTO treatments (
+              id, treatment_plan_id, code, description, estimated_cost,
+              status, notes, visit_id, tooth_number, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              randomUUID(),
+              planId,
+              treatment.code.trim(),
+              treatment.description.trim(),
+              treatment.estimatedCost,
+              'Planned' as TreatmentStatus,
+              treatment.notes?.trim() || null,
+              visitId,
+              treatment.toothNumber ?? null,
+              now,
+              now,
+            ]
+          );
+        }
+
+        this.db.executeUpdate(
+          'UPDATE treatment_plans SET total_estimated_cost = total_estimated_cost + ?, updated_at = ? WHERE id = ?',
+          [addedCost, now, planId]
+        );
+      });
+
+      const plan = this.getTreatmentPlan(planId);
+      if (!plan) throw new Error('Failed to retrieve the treatment plan');
+      logger.info('Treatments recorded in visit', { visitId, planId, count: treatments.length });
+      return plan;
+    } catch (error) {
+      logger.error('Failed to record treatments in visit', { error, visitId });
+      throw error;
+    }
+  }
+
+  /** Every treatment recorded in one visit, oldest first. */
+  getTreatmentsByVisit(visitId: string): Treatment[] {
+    const rows = this.db.executeQuery<any>(
+      'SELECT * FROM treatments WHERE visit_id = ? ORDER BY created_at',
+      [visitId]
+    );
+    return rows.map((row) => this.mapRowToTreatment(row));
+  }
+
+  private assertToothNumber(tooth: number): void {
+    if (!Number.isInteger(tooth) || tooth < 11 || tooth > 48) {
+      throw new Error(`Invalid tooth number: ${tooth}. Use an FDI number between 11 and 48.`);
     }
   }
 
@@ -355,6 +480,8 @@ export class TreatmentService {
       code: row.code,
       description: row.description,
       estimatedCost: row.estimated_cost,
+      visitId: row.visit_id || undefined,
+      toothNumber: row.tooth_number ?? undefined,
       status: row.status as TreatmentStatus,
       completedDate: row.completed_date ? new Date(row.completed_date) : undefined,
       completedBy: row.completed_by || undefined,

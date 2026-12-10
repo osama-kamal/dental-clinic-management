@@ -323,6 +323,34 @@ export function setupIpcHandlers(ipcMain: IpcMain, dbManager: DatabaseManager): 
     }
   });
 
+  ipcMain.handle('treatments:addToVisit', async (event, visitId: string, treatments: any[], createdBy: string) => {
+    try {
+      const plan = treatmentService.addTreatmentsToVisit(visitId, treatments, createdBy);
+      return { success: true, data: plan };
+    } catch (error) {
+      logger.error('Record treatments in visit failed', { error, visitId });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('treatments:getByVisit', async (event, visitId: string) => {
+    try {
+      const treatments = treatmentService.getTreatmentsByVisit(visitId);
+      const invoicedIds = new Set(
+        dbManager
+          .executeQuery<any>('SELECT treatment_id FROM invoice_items WHERE treatment_id IS NOT NULL')
+          .map((r) => r.treatment_id)
+      );
+      return {
+        success: true,
+        data: treatments.map((t: any) => ({ ...t, invoiced: invoicedIds.has(t.id) })),
+      };
+    } catch (error) {
+      logger.error('Get treatments by visit failed', { error, visitId });
+      return { success: false, error: String(error) };
+    }
+  });
+
   // Treatment Template Handlers
   ipcMain.handle('templates:create', async (event, templateData: any) => {
     try {

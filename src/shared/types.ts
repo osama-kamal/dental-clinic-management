@@ -112,6 +112,10 @@ export interface Treatment {
   code: string;
   description: string;
   estimatedCost: number;
+  /** The visit the work was done in, when it was recorded during a session. */
+  visitId?: string;
+  /** FDI tooth number (11-48), stored as a number rather than read out of the description. */
+  toothNumber?: number;
   status: TreatmentStatus;
   completedDate?: Date;
   completedBy?: string;

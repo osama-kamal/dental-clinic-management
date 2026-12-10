@@ -255,6 +255,15 @@ export class IpcClient {
     return this.invoke('treatments:getByPatient', patientId);
   }
 
+  /** Record treatments in the visit they were done in; they join the patient's plan. */
+  async addTreatmentsToVisit(visitId: string, treatments: any[], createdBy: string) {
+    return this.invoke('treatments:addToVisit', visitId, treatments, createdBy);
+  }
+
+  async getTreatmentsByVisit(visitId: string) {
+    return this.invoke('treatments:getByVisit', visitId);
+  }
+
   // ==================== Treatment Templates ====================
   async createTemplate(templateData: any) {
     return this.invoke('templates:create', templateData);

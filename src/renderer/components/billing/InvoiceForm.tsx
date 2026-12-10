@@ -24,6 +24,14 @@ import { Save, Cancel } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { useAuth } from '../../context/AuthContext';
 
+const visitStatusLabel: Record<string, string> = { Open: 'مفتوحة', Closed: 'منتهية' };
+
+/** Invoice line text: code, description, and the tooth when the treatment has one. */
+const describeTreatment = (treatment: any): string =>
+  `${treatment.code} - ${treatment.description}${
+    treatment.toothNumber ? ` (Tooth ${treatment.toothNumber})` : ''
+  }`;
+
 interface InvoiceItem {
   treatmentId?: string;
   description: string;
@@ -64,6 +72,8 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
   const [loading, setLoading] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState('');
+  const [visits, setVisits] = useState<any[]>([]);
+  const [visitId, setVisitId] = useState('');
 
   useEffect(() => {
     loadInitialData();
@@ -75,26 +85,43 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
     }
   }, [treatmentPlanId]);
 
-  // Without a plan id, load the selected patient's treatments as the invoice items.
+  // Without a plan id, the invoice pulls treatments: from the chosen visit when one is
+  // selected, otherwise from the patient's whole plan.
   useEffect(() => {
     if (treatmentPlanId || !patientId) return;
     (async () => {
-      const res = await ipcClient.getTreatmentsByPatient(patientId);
-      if (res.success && Array.isArray(res.data)) {
-        const list: InvoiceItem[] = res.data
-          .flatMap((plan: any) => plan.treatments || [])
+      const res = visitId
+        ? await ipcClient.getTreatmentsByVisit(visitId)
+        : await ipcClient.getTreatmentsByPatient(patientId);
+      if (!res.success || !Array.isArray(res.data)) return;
+      const treatments: any[] = visitId
+        ? res.data
+        : res.data.flatMap((plan: any) => plan.treatments || []);
+      setItems(
+        treatments
           .filter((t: any) => t.status !== 'Cancelled' && !t.invoiced)
           .map((t: any) => ({
             treatmentId: t.id,
-            description: `${t.code} - ${t.description}`,
+            description: describeTreatment(t),
             quantity: 1,
             unitPrice: t.estimatedCost,
             total: t.estimatedCost,
-          }));
-        setItems(list);
-      }
+          }))
+      );
     })();
-  }, [patientId, treatmentPlanId]);
+  }, [patientId, treatmentPlanId, visitId]);
+
+  // The visit picker lists this patient's visits, newest first.
+  useEffect(() => {
+    if (!patientId) {
+      setVisits([]);
+      return;
+    }
+    (async () => {
+      const res = await ipcClient.getVisitsByPatient(patientId);
+      if (res.success && Array.isArray(res.data)) setVisits(res.data);
+    })();
+  }, [patientId]);
 
   const loadInitialData = async () => {
     setLoadingData(true);
@@ -118,7 +145,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
       if (response.success && response.data) {
         const plan = response.data;
         const invoiceItems: InvoiceItem[] = plan.treatments.map((t: any) => ({
-          description: `${t.code} - ${t.description}${t.tooth ? ` (Tooth ${t.tooth})` : ''}`,
+          description: describeTreatment(t),
           treatmentId: t.id,
           quantity: 1,
           unitPrice: t.actualCost || t.estimatedCost,
@@ -257,6 +284,28 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
             ))}
           </Select>
         </FormControl>
+        {!treatmentPlanId && (
+          <FormControl fullWidth sx={{ mt: 2 }}>
+            <InputLabel>Visit (optional)</InputLabel>
+            <Select
+              value={visitId}
+              onChange={(e) => setVisitId(e.target.value)}
+              label="Visit (optional)"
+              disabled={loading || visits.length === 0}
+            >
+              <MenuItem value="">
+                <em>Whole plan</em>
+              </MenuItem>
+              {visits.map((visit) => (
+                <MenuItem key={visit.id} value={visit.id}>
+                  {new Date(visit.startedAt || visit.createdAt).toLocaleString()} -{' '}
+                  {visitStatusLabel[visit.status] || visit.status}
+                  {visit.dentistName ? ` - ${visit.dentistName}` : ''}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        )}
       </Paper>
 
       <Paper sx={{ p: 3, mb: 2 }}>

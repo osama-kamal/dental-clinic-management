@@ -291,6 +291,31 @@ export class IpcClient {
     return this.invoke('followUps:setWaitingStatus', id, status);
   }
 
+  async recordPurchase(input: {
+    itemId: string;
+    quantity: number;
+    unitCost: number;
+    supplierName?: string;
+    purchasedOn?: string;
+    reference?: string;
+    notes?: string;
+    createdBy?: string;
+  }) {
+    return this.invoke('purchases:record', input);
+  }
+
+  async listPurchases() {
+    return this.invoke('purchases:list');
+  }
+
+  async listSuppliers() {
+    return this.invoke('purchases:suppliers');
+  }
+
+  async getPurchaseSummary() {
+    return this.invoke('purchases:summary');
+  }
+
   async getCallList() {
     return this.invoke('appointments:getCallList');
   }

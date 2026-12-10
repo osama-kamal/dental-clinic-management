@@ -20,6 +20,7 @@ import { InventoryForm } from './components/inventory/InventoryForm';
 import { StockAdjustmentForm } from './components/inventory/StockAdjustmentForm';
 import { InventoryTransactionHistory } from './components/inventory/InventoryTransactionHistory';
 import { ReportDashboard } from './components/reports/ReportDashboard';
+import { PurchasesPanel } from './components/inventory/PurchasesPanel';
 import { FollowUpsPage } from './components/followups/FollowUpsPage';
 import { ReportGenerator } from './components/reports/ReportGenerator';
 import { ReportViewer } from './components/reports/ReportViewer';
@@ -192,6 +193,7 @@ const Inventory = () => {
         onAdjustStock={handleAdjustStock}
         onViewHistory={handleViewHistory}
       />
+      <PurchasesPanel refreshKey={refreshKey} onChanged={() => setRefreshKey((k) => k + 1)} />
       <InventoryForm
         item={selectedItem}
         open={showItemForm}

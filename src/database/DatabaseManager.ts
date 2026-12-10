@@ -681,6 +681,39 @@ export class DatabaseManager {
           `);
         },
       },
+      {
+        version: 11,
+        up: (db: SqlJsDatabase) => {
+          // What the clinic buys, from whom and at what price. Each purchase keeps its own unit
+          // cost, so spend can be summed by month even after the item's current cost changes.
+          db.run(`
+            CREATE TABLE IF NOT EXISTS suppliers (
+              id TEXT PRIMARY KEY,
+              name TEXT NOT NULL UNIQUE,
+              phone TEXT,
+              created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS stock_purchases (
+              id TEXT PRIMARY KEY,
+              item_id TEXT NOT NULL,
+              supplier_id TEXT,
+              quantity REAL NOT NULL CHECK(quantity > 0),
+              unit_cost REAL NOT NULL CHECK(unit_cost >= 0),
+              total_cost REAL NOT NULL,
+              purchased_on TEXT NOT NULL,
+              reference TEXT,
+              notes TEXT,
+              created_by TEXT,
+              created_at TEXT NOT NULL,
+              FOREIGN KEY (item_id) REFERENCES inventory_items(id),
+              FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_purchases_date ON stock_purchases(purchased_on);
+            CREATE INDEX IF NOT EXISTS idx_purchases_item ON stock_purchases(item_id);
+          `);
+        },
+      },
     ];
   }
 

@@ -3,6 +3,7 @@ import { DatabaseManager } from '../../database/DatabaseManager';
 import { AuthService } from '../services/AuthService';
 import { PatientService, mapImportColumns } from '../services/PatientService';
 import { FollowUpService } from '../services/FollowUpService';
+import { PurchaseService } from '../services/PurchaseService';
 import { AppointmentService } from '../services/AppointmentService';
 import { TreatmentService } from '../services/TreatmentService';
 import { DiagnosisService } from '../services/DiagnosisService';
@@ -155,6 +156,22 @@ export function setupIpcHandlers(
       return { success: false, error: String(error) };
     }
   });
+
+  // ==================== Stock purchases ====================
+  const purchaseService = new PurchaseService(dbManager);
+  const purchaseHandler = (channel: string, run: (...args: any[]) => any) =>
+    ipcMain.handle(channel, async (event, ...args: any[]) => {
+      try {
+        return { success: true, data: run(...args) };
+      } catch (error) {
+        logger.error(`${channel} failed`, { error });
+        return { success: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+  purchaseHandler('purchases:record', (input: any) => purchaseService.recordPurchase(input));
+  purchaseHandler('purchases:list', () => purchaseService.listPurchases());
+  purchaseHandler('purchases:suppliers', () => purchaseService.listSuppliers());
+  purchaseHandler('purchases:summary', () => purchaseService.getSummary());
 
   // ==================== Follow-ups ====================
   const followUpService = new FollowUpService(dbManager);

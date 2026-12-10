@@ -329,13 +329,15 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
     }
 
     return (
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-          gap: 1,
-        }}
-      >
+      <Box sx={{ overflowX: 'auto' }}>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+            gap: 1,
+            minWidth: { xs: 560, md: 0 },
+          }}
+        >
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
           <Box key={day} sx={{ p: 1, textAlign: 'center', fontWeight: 'bold' }}>
             <Typography variant="caption">{day}</Typography>
@@ -385,6 +387,7 @@ export const AppointmentCalendar: React.FC<AppointmentCalendarProps> = ({
             </Paper>
           );
         })}
+      </Box>
       </Box>
     );
   };

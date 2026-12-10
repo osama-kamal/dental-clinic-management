@@ -13,8 +13,10 @@ const ToothMark: React.FC<{ size?: number }> = ({ size = 26 }) => (
 
 export const LoginScreen: React.FC = () => {
   const { login } = useAuth();
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  // In the browser demo the credentials are fixed and published, so they are filled in already.
+  const demo = (window as any).__DEMO__ as { username: string; password: string } | undefined;
+  const [username, setUsername] = useState(demo?.username || '');
+  const [password, setPassword] = useState(demo?.password || '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -158,6 +160,9 @@ export const LoginScreen: React.FC = () => {
             </Button>
             <Typography variant="caption" color="text.secondary" display="block" align="center" sx={{ mt: 1 }}>
               نسخة تجريبية ببيانات وهمية، وكل حاجة بتفضل على جهازك.
+            </Typography>
+            <Typography display="block" align="center" sx={{ mt: 1, fontSize: 11.5, color: G.textMuted }}>
+              الدخول التجريبي: <span dir="ltr">{demo?.username}</span> / <span dir="ltr">{demo?.password}</span>
             </Typography>
           </Box>
         )}

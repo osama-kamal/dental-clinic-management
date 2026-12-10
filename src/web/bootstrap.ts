@@ -9,6 +9,8 @@ import { AppointmentService } from '../main/services/AppointmentService';
 import { TreatmentService } from '../main/services/TreatmentService';
 import { BillingService } from '../main/services/BillingService';
 import { InventoryService } from '../main/services/InventoryService';
+import { DentalChartService } from '../main/services/DentalChartService';
+import demoChart from './demoChart.json';
 import { __preload, __setWriteListener } from './shims/fs';
 import { loadFile, saveFileDebounced } from './persistence';
 
@@ -23,6 +25,7 @@ async function seed(db: DatabaseManager, auth: AuthService, demoPassword: string
   const treatments = new TreatmentService(db);
   const billing = new BillingService(db);
   const inventory = new InventoryService(db);
+  const charts = new DentalChartService(db);
 
   const admin = (await auth.createUser({ username: 'demo', password: demoPassword, firstName: 'Demo', lastName: 'Admin', role: 'Administrator' })).data!;
   const dentist = (await auth.createUser({ username: 'dr.hassan', password: demoPassword + 'd', firstName: 'Hassan', lastName: 'Mahmoud', role: 'Dentist' })).data!;
@@ -57,6 +60,9 @@ async function seed(db: DatabaseManager, auth: AuthService, demoPassword: string
     { code: 'D1110', description: 'Scaling and polishing', estimatedCost: 450 },
   ], dentist.id);
   treatments.completeTreatment(plan.treatments[0].id, { completedBy: dentist.id });
+  // A charted mouth, so the dental chart tab has a real chart to show.
+  charts.saveChart(created[0].id, demoChart as any, 0, dentist.id);
+
   const inv = billing.createInvoice({ patientId: created[0].id, treatmentIds: [plan.treatments[0].id], taxRate: 0 }, admin.id);
   billing.recordPayment(inv.id, { amount: 500, method: 'Cash', date: new Date() }, admin.id);
 
@@ -81,14 +87,14 @@ export async function bootstrap(): Promise<void> {
   const handlers = new Map<string, (...a: any[]) => any>();
   setupIpcHandlers({ handle: (c: string, fn: any) => handlers.set(c, fn), on: () => {} } as any, db);
 
-  // The visitor's private demo password lives only in memory for this page load.
+  // A fixed demo login, so the link can be handed out together with its credentials.
   const auth = new AuthService(db);
-  const demoPassword = 'demo-' + crypto.randomUUID();
+  const demoPassword = 'demo1234';
   const isFresh = (db.executeQueryOne<any>('SELECT COUNT(*) as count FROM users')?.count ?? 0) === 0;
   if (isFresh) {
     await seed(db, auth, demoPassword);
   } else {
-    // returning visitor: new in-memory demo password for this page load
+    // returning visitor: make sure the published demo login still works on this copy
     const hash = await bcrypt.hash(demoPassword, 10);
     db.executeUpdate("UPDATE users SET password_hash = ?, is_active = 1 WHERE username = 'demo'", [hash]);
   }

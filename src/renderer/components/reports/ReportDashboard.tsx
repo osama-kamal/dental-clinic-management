@@ -57,7 +57,11 @@ const StatCard: React.FC<{
         alignItems: 'center',
         gap: 1.5,
         minWidth: 0,
-        gridColumn: `span ${span}`,
+        gridColumn: {
+          xs: 'span 1',
+          sm: span >= 3 ? 'span 3' : 'span 1',
+          md: `span ${span}`,
+        },
       }}
     >
       <Box
@@ -181,7 +185,11 @@ export const ReportDashboard: React.FC = () => {
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+          gridTemplateColumns: {
+            xs: '1fr',
+            sm: 'repeat(3, minmax(0, 1fr))',
+            md: 'repeat(6, minmax(0, 1fr))',
+          },
           gap: '12px',
           mb: 2.5,
         }}

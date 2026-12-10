@@ -207,8 +207,8 @@ export const PatientList: React.FC = () => {
                   <TableCell>الاسم</TableCell>
                   <TableCell>تاريخ الميلاد</TableCell>
                   <TableCell>الهاتف</TableCell>
-                  <TableCell>البريد الإلكتروني</TableCell>
-                  <TableCell>الحساسية</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>البريد الإلكتروني</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>الحساسية</TableCell>
                   <TableCell align="left">إجراءات</TableCell>
                 </TableRow>
               </TableHead>
@@ -227,10 +227,10 @@ export const PatientList: React.FC = () => {
                       <TableCell sx={{ whiteSpace: 'nowrap' }} dir="ltr">
                         {patient.phone}
                       </TableCell>
-                      <TableCell sx={{ color: patient.email ? 'inherit' : G.textMuted }}>
+                      <TableCell sx={{ color: patient.email ? 'inherit' : G.textMuted, display: { xs: 'none', md: 'table-cell' } }}>
                         {patient.email || 'غير مسجل'}
                       </TableCell>
-                      <TableCell>
+                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
                         {hasAllergies(patient.allergies) ? (
                           <Chip label="لديه حساسية" color="warning" size="small" />
                         ) : (

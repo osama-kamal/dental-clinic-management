@@ -243,6 +243,8 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
       {/* tabs */}
       <Tabs
         value={tab}
+        variant="scrollable"
+        allowScrollButtonsMobile
         onChange={(_, v) => {
           if (v === tab) return;
           askBeforeLeaving(() => setTab(v));
@@ -278,7 +280,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
         )}
 
         {tab === 0 && (
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1.55fr 1fr', gap: '14px', alignItems: 'start' }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1.55fr 1fr' }, gap: '14px', alignItems: 'start' }}>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <Card title="البيانات الشخصية">
                 <InfoRow label="الاسم بالكامل">

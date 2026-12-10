@@ -1,5 +1,5 @@
-import React from 'react';
-import { Box, Typography, IconButton, Tooltip } from '@mui/material';
+import React, { useEffect, useState } from 'react';
+import { Box, Typography, IconButton, Tooltip, useMediaQuery } from '@mui/material';
 import {
   Dashboard,
   People,
@@ -9,6 +9,7 @@ import {
   Inventory,
   Assessment,
   Logout,
+  Menu as MenuIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
 import { G } from '../../theme/green';
@@ -30,9 +31,18 @@ interface AppShellProps {
 /**
  * Arabic-first shell: right-hand sidebar (RTL start edge), white top bar with the
  * current section, and the page content underneath.
+ *
+ * Under 900px the sidebar becomes an off-canvas drawer opened from the top bar, so the
+ * same build works on a phone.
  */
 export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNavigate }) => {
   const { user, logout, hasPermission } = useAuth();
+  const isMobile = useMediaQuery('(max-width:899px)');
+  const [navOpen, setNavOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isMobile) setNavOpen(false);
+  }, [isMobile]);
 
   const navigationItems = [
     { id: 'dashboard', label: 'لوحة التحكم', icon: <Dashboard fontSize="small" />, permission: null },
@@ -55,18 +65,41 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
     year: 'numeric',
   });
 
+  const go = (page: string) => {
+    onNavigate(page);
+    setNavOpen(false);
+  };
+
   return (
     <Box sx={{ display: 'flex', height: '100vh', bgcolor: G.page, overflow: 'hidden' }}>
+      {isMobile && navOpen && (
+        <Box
+          onClick={() => setNavOpen(false)}
+          sx={{ position: 'fixed', inset: 0, bgcolor: 'rgba(4,24,14,.45)', zIndex: 1299 }}
+        />
+      )}
+
       <Box
         component="aside"
         sx={{
           width: SIDEBAR_WIDTH,
-          flex: `0 0 ${SIDEBAR_WIDTH}px`,
           bgcolor: G.sidebar,
           color: G.sidebarText,
           display: 'flex',
           flexDirection: 'column',
           p: '16px 12px',
+          ...(isMobile
+            ? {
+                position: 'fixed',
+                top: 0,
+                bottom: 0,
+                right: 0,
+                zIndex: 1300,
+                transform: navOpen ? 'translateX(0)' : 'translateX(100%)',
+                transition: 'transform .22s ease',
+                boxShadow: navOpen ? '-18px 0 40px rgba(4,24,14,.32)' : 'none',
+              }
+            : { flex: `0 0 ${SIDEBAR_WIDTH}px` }),
         }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1, pt: 0.75, pb: 2.25 }}>
@@ -101,7 +134,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
                 key={item.id}
                 component="button"
                 type="button"
-                onClick={() => onNavigate(item.id)}
+                onClick={() => go(item.id)}
                 sx={{
                   display: 'flex',
                   alignItems: 'center',
@@ -167,7 +200,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
             </Typography>
           </Box>
           <Tooltip title="تسجيل الخروج">
-            <IconButton size="small" onClick={() => logout()} sx={{ color: G.sidebarMuted, ml: 'auto' }}>
+            <IconButton size="small" onClick={() => logout()} sx={{ color: G.sidebarMuted, ms: 'auto' }}>
               <Logout fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -184,10 +217,20 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
             borderBottom: `1px solid ${G.border}`,
             display: 'flex',
             alignItems: 'center',
-            gap: 1.75,
-            px: 2.5,
+            gap: { xs: 1, md: 1.75 },
+            px: { xs: 1.5, md: 2.5 },
           }}
         >
+          {isMobile && (
+            <IconButton
+              size="small"
+              onClick={() => setNavOpen(true)}
+              aria-label="القائمة"
+              sx={{ color: G.text, ms: -0.5 }}
+            >
+              <MenuIcon fontSize="small" />
+            </IconButton>
+          )}
           <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>{current?.label || 'لوحة التحكم'}</Typography>
           <Box
             sx={{
@@ -199,13 +242,15 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
               px: 1.4,
               py: 0.75,
               borderRadius: '8px',
+              display: { xs: 'none', sm: 'block' },
+              whiteSpace: 'nowrap',
             }}
           >
             {today}
           </Box>
         </Box>
 
-        <Box component="main" sx={{ flex: 1, minHeight: 0, overflow: 'auto', p: '16px 20px' }}>
+        <Box component="main" sx={{ flex: 1, minHeight: 0, overflow: 'auto', p: { xs: '12px 12px 20px', md: '16px 20px' } }}>
           {children}
         </Box>
       </Box>

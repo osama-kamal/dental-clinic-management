@@ -129,6 +129,8 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
+        minWidth: 0,
+        maxWidth: '100%',
       }}
     >
       {/* card header: title, save state, actions */}

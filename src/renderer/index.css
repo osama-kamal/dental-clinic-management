@@ -54,6 +54,27 @@ code {
   max-width: 100%;
 }
 
+/* The chart card may shrink below the width the arches are drawn at; the chart area
+   then scrolls (see the media query below) instead of squeezing the teeth. */
+.chart-surface,
+.odontogram-root {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* On a phone the arches are wider than the card, so the chart area scrolls sideways
+   instead of clipping a tooth off the edge. */
+@media (max-width: 899px) {
+  .chart-surface {
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+  .chart-surface .chart {
+    width: 448px !important;
+  }
+}
+
 /* The library's own banner, hint line, view toggle and icon strip: the app supplies
    its own card header, so only the arches are kept. */
 .chart-surface .chart-header {

@@ -110,9 +110,12 @@ export const TodayQueue: React.FC<TodayQueueProps> = ({ refreshKey = 0, onChange
       const end = new Date(start);
       end.setHours(23, 59, 59, 999);
 
+      // Only the chair side may ask which visits are open; the front desk would be refused.
       const [apts, visits] = await Promise.all([
         ipcClient.getAppointmentsByDateRange(start.toISOString(), end.toISOString()),
-        ipcClient.getOpenVisits(),
+        canChart
+          ? ipcClient.getOpenVisits()
+          : Promise.resolve({ success: true, data: [] as any[] } as any),
       ]);
 
       if (!apts.success) {

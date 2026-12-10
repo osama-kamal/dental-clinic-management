@@ -132,7 +132,8 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
   const [audit, setAudit] = useState<any[]>([]);
 
   const loadAudit = async () => {
-    if (!invoiceId) return;
+    // The audit trail records void and discount actions, which are the administrator's.
+    if (!invoiceId || !isAdmin) return;
     const res = await ipcClient.getInvoiceAudit(invoiceId);
     if (res.success && Array.isArray(res.data)) setAudit(res.data);
   };
@@ -439,7 +440,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
             تعديل
           </Button>
         )}
-        {invoice.status !== 'Cancelled' && invoice.amountPaid === 0 && (
+        {isAdmin && invoice.status !== 'Cancelled' && invoice.amountPaid === 0 && (
           <Button
             startIcon={<Block />}
             onClick={() => {

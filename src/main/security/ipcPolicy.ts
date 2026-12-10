@@ -62,6 +62,117 @@ export const REQUIRED: Record<string, string> = {
 };
 
 export const DENIED_MESSAGE = 'غير مصرح لك بهذا الإجراء';
+
+/**
+ * What a role may do, listed explicitly. A role that appears here may use only the channels
+ * listed (a trailing ":*" allows a whole family); everything else, including any channel added
+ * later, is refused. That keeps a new feature closed to the role until someone adds it here on
+ * purpose.
+ *
+ * Reception books appointments, takes the patient's intake details and collects payment on the
+ * invoice. The clinical record, analytics, the invoice audit trail and invoice changes beyond
+ * taking a payment stay closed to it by default.
+ */
+export const ROLE_ALLOW: Record<string, string[]> = {
+  Receptionist: [
+    // the shell itself
+    'app:health',
+    'db:health',
+    'settings:get',
+    // registration and intake
+    'patients:search',
+    'patients:get',
+    'patients:create',
+    'patients:update',
+    'patients:importPreview',
+    'patients:importCommit',
+    // the diary and the follow-up list
+    'appointments:search',
+    'appointments:get',
+    'appointments:getByDateRange',
+    'appointments:getCallList',
+    'appointments:create',
+    'appointments:update',
+    'appointments:setStatus',
+    'appointments:cancel',
+    'appointments:generateReminders',
+    'followUps:listDueRecalls',
+    'followUps:listWaiting',
+    'followUps:addWaiting',
+    'followUps:setWaitingStatus',
+    'followUps:createRecall',
+    'followUps:setRecallStatus',
+    // collecting money on an existing invoice
+    'billing:searchInvoices',
+    'billing:getInvoice',
+    'billing:createInvoice',
+    'billing:recordPayment',
+    'billing:generatePDF',
+    // own password
+    'auth:changePassword',
+  ],
+};
+
+/** True when `channel` is `pattern`, or is inside `pattern`'s family when it ends with ":*". */
+export function channelMatches(pattern: string, channel: string): boolean {
+  if (pattern === channel) return true;
+  return pattern.endsWith(':*') && channel.startsWith(pattern.slice(0, -1));
+}
+
+/** Whether a role with an explicit allow list may use the channel. Roles without a list are not restricted here. */
+export function roleAllows(role: string, channel: string): boolean {
+  const allow = ROLE_ALLOW[role];
+  if (!allow) return true;
+  return allow.some((pattern) => channelMatches(pattern, channel));
+}
+
+/**
+ * Clinical fields on a patient record. Reception takes the minimum intake (name, address, date of
+ * birth, reason for the visit) and collects payment, so it neither reads nor writes these.
+ * Whether the front desk should see allergies at intake is still an open question with the clinic;
+ * until it is answered the default is no.
+ */
+export const CLINICAL_PATIENT_FIELDS = [
+  'allergies',
+  'medicalConditions',
+  'currentMedications',
+  'medications',
+  'medicalHistory',
+] as const;
+
+/** Patient channels whose payload and response carry clinical fields, per role. */
+export const CLINICAL_PATIENT_CHANNELS: Record<string, string[]> = {
+  Receptionist: ['patients:create', 'patients:update', 'patients:get', 'patients:search'],
+};
+
+function stripClinical<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((item) => stripClinical(item)) as unknown as T;
+  if (value && typeof value === 'object') {
+    const copy: any = { ...(value as any) };
+    for (const field of CLINICAL_PATIENT_FIELDS) delete copy[field];
+    return copy as T;
+  }
+  return value;
+}
+
+/**
+ * Drops clinical fields from what a role may send. patients:update only writes the fields it is
+ * given, so a reception edit of a phone number leaves the dentist's clinical notes untouched.
+ */
+export function scopeForRole(role: string, channel: string, args: any[]): any[] {
+  if (!(CLINICAL_PATIENT_CHANNELS[role] ?? []).includes(channel)) return args;
+  return args.map((arg) => stripClinical(arg));
+}
+
+/** Drops clinical fields from what a role gets back. */
+export function scopeResultForRole(role: string, channel: string, result: any): any {
+  if (!(CLINICAL_PATIENT_CHANNELS[role] ?? []).includes(channel)) return result;
+  if (result && typeof result === 'object' && 'data' in result) {
+    return { ...result, data: stripClinical(result.data) };
+  }
+  return result;
+}
+
 export const LOGIN_REQUIRED_MESSAGE = 'يجب تسجيل الدخول أولا';
 
 export interface CallerLike {
@@ -98,6 +209,7 @@ export class IpcGuard {
       if (sessionId) this.bound.delete(senderId);
       return { allowed: false, error: LOGIN_REQUIRED_MESSAGE };
     }
+    if (!roleAllows(user.role, channel)) return this.deny(user, channel);
     const need = REQUIRED[channel];
     if (need === ADMIN_ONLY && user.role !== 'Administrator') return this.deny(user, channel);
     if (need && need !== ADMIN_ONLY && !hasPermission(user, need)) return this.deny(user, channel);
@@ -137,6 +249,10 @@ export class IpcGuard {
       case 'billing:recordPayment':
         a[2] = user.id;
         break;
+      case 'appointments:create':
+        // The desk books for the patient; who booked is the session's user, not a renderer value.
+        a[1] = user.id;
+        break;
       default:
         break;
     }
@@ -164,6 +280,7 @@ export function createGuardedIpc<T extends { handle: (channel: string, fn: Handl
           return { success: false, error: fixed.error };
         }
         callArgs = fixed.args;
+        callArgs = scopeForRole(verdict.user.role, channel, callArgs);
       }
       const result = await fn(event, ...callArgs);
       if (channel === 'auth:login' && result?.success && result.data?.success && result.data.sessionId) {
@@ -173,7 +290,7 @@ export function createGuardedIpc<T extends { handle: (channel: string, fn: Handl
       } else if (channel === 'auth:logout') {
         guard.unbind(senderId);
       }
-      return result;
+      return verdict.user ? scopeResultForRole(verdict.user.role, channel, result) : result;
     });
   return { ...raw, handle } as T;
 }

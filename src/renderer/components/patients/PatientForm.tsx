@@ -11,6 +11,7 @@ import {
 } from '@mui/material';
 import { Save, Cancel } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
+import { useAuth } from '../../context/AuthContext';
 
 interface Patient {
   id?: string;
@@ -33,6 +34,9 @@ interface PatientFormProps {
 }
 
 export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) => {
+  const { hasPermission } = useAuth();
+  // The medical file is the doctor's. The front desk registers the patient and leaves it alone.
+  const canEditClinical = hasPermission('clinicalNotes:write');
   const [formData, setFormData] = useState<Patient>({
     firstName: patient?.firstName || '',
     lastName: patient?.lastName || '',
@@ -91,11 +95,19 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
     setError('');
 
     try {
+      // Without clinical access the medical fields are not shown, so they are not sent either:
+      // sending an empty value would erase what the doctor recorded.
+      const payload: any = { ...formData };
+      if (!canEditClinical) {
+        delete payload.medicalHistory;
+        delete payload.allergies;
+        delete payload.medications;
+      }
       let response;
       if (patient?.id) {
-        response = await ipcClient.updatePatient(patient.id, formData);
+        response = await ipcClient.updatePatient(patient.id, payload);
       } else {
-        response = await ipcClient.createPatient(formData);
+        response = await ipcClient.createPatient(payload);
       }
 
       if (response.success) {
@@ -217,40 +229,44 @@ export const PatientForm: React.FC<PatientFormProps> = ({ patient, onClose }) =>
                 disabled={loading}
               />
             </Grid>
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
-                multiline
-                rows={3}
-                label="التاريخ المرضي"
-                value={formData.medicalHistory}
-                onChange={handleChange('medicalHistory')}
-                disabled={loading}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
-                multiline
-                rows={2}
-                label="الحساسية"
-                value={formData.allergies}
-                onChange={handleChange('allergies')}
-                disabled={loading}
-                helperText="اكتب أي حساسية معروفة، مفصولة بفاصلة"
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
-                multiline
-                rows={2}
-                label="الأدوية الحالية"
-                value={formData.medications}
-                onChange={handleChange('medications')}
-                disabled={loading}
-              />
-            </Grid>
+            {canEditClinical && (
+              <>
+              <Grid item xs={12}>
+                <TextField
+                  fullWidth
+                  multiline
+                  rows={3}
+                  label="التاريخ المرضي"
+                  value={formData.medicalHistory}
+                  onChange={handleChange('medicalHistory')}
+                  disabled={loading}
+                />
+              </Grid>
+              <Grid item xs={12}>
+                <TextField
+                  fullWidth
+                  multiline
+                  rows={2}
+                  label="الحساسية"
+                  value={formData.allergies}
+                  onChange={handleChange('allergies')}
+                  disabled={loading}
+                  helperText="اكتب أي حساسية معروفة، مفصولة بفاصلة"
+                />
+              </Grid>
+              <Grid item xs={12}>
+                <TextField
+                  fullWidth
+                  multiline
+                  rows={2}
+                  label="الأدوية الحالية"
+                  value={formData.medications}
+                  onChange={handleChange('medications')}
+                  disabled={loading}
+                />
+              </Grid>
+              </>
+            )}
             <Grid item xs={12}>
               <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
                 <Button

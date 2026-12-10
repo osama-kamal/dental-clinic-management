@@ -67,7 +67,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
     { id: 'followups', label: 'المتابعة', icon: <NotificationsActive fontSize="small" />, permission: 'appointments:read' },
     { id: 'inventory', label: 'المخزون', icon: <Inventory fontSize="small" />, permission: null, roles: ['Administrator'] },
     { id: 'billing', label: 'الفواتير', icon: <Receipt fontSize="small" />, permission: 'billing:read' },
-    { id: 'reports', label: 'التقارير', icon: <Assessment fontSize="small" />, permission: null },
+    // Analytics cover revenue and clinical activity, so they are not part of the front desk's job.
+    { id: 'reports', label: 'التقارير', icon: <Assessment fontSize="small" />, permission: null, roles: ['Administrator', 'Dentist'] },
     { id: 'settings', label: 'الإعدادات', icon: <Settings fontSize="small" />, permission: null, roles: ['Administrator', 'Dentist'] },
   ];
 

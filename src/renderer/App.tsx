@@ -30,7 +30,15 @@ import { appTheme } from './theme/green';
 
 
 // Placeholder components for other modules
-const Dashboard = () => <ReportDashboard />;
+/**
+ * The landing page depends on the job: the front desk opens the day's queue (book, check in,
+ * take payment), while clinic analytics stay with the doctor and the administrator.
+ */
+const Dashboard = () => {
+  const { user } = useAuth();
+  if (user?.role === 'Receptionist') return <TodayQueue />;
+  return <ReportDashboard />;
+};
 
 const Appointments = () => {
   const [formOpen, setFormOpen] = useState(false);

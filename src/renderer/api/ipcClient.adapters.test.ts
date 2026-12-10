@@ -17,6 +17,7 @@ describe('ipcClient field adapters', () => {
     expect(ui.startTime).toBe('09:00');
     expect(ui.endTime).toBe('09:45');
     expect(ui.patientName).toBe('Demo Patient One');
+    expect(ui.reason).toBe('Checkup');
   });
 
   it('maps the appointment form back to start time and duration', () => {
@@ -24,6 +25,7 @@ describe('ipcClient field adapters', () => {
     expect(b.duration).toBe(30);
     expect(new Date(b.startTime).getHours()).toBe(10);
     expect(b.appointmentType).toBe('Cleaning');
+    expect(b.reason).toBe('Cleaning');
   });
 
   it('maps inventory names and units both ways', () => {

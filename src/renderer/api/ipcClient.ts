@@ -24,7 +24,8 @@ export function appointmentToUi(apt: any, patientNames: Record<string, string> =
     endTime: hhmm(end),
     patientName: patientNames[apt.patientId] || apt.patientId,
     dentistName: apt.dentistName || 'Dentist',
-    reason: apt.notes || apt.appointmentType || '',
+    // The desk's reason for the visit wins; older rows only ever had it in notes or the type.
+    reason: apt.reason || apt.notes || apt.appointmentType || '',
   };
 }
 
@@ -37,6 +38,7 @@ export function appointmentToBackend(ui: any) {
     startTime: start.toISOString(),
     duration: Math.round((end.getTime() - start.getTime()) / 60000),
     appointmentType: ui.appointmentType || ui.reason || 'General',
+    reason: ui.reason || undefined,
     notes: ui.reason || undefined,
     ...(ui.status ? { status: ui.status } : {}),
   };

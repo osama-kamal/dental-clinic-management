@@ -9,6 +9,16 @@ import * as fc from 'fast-check';
 import { render, screen, cleanup } from '@testing-library/react';
 import { PatientDetail } from './PatientDetail';
 
+// These properties describe the doctor's view of a record: the full overview with the medical
+// file. The front desk sees a reduced overview (no clinical card), which is covered by the
+// IPC permission tests instead.
+jest.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({
+    user: { id: 'u-1', role: 'Dentist' },
+    hasPermission: () => true,
+  }),
+}));
+
 // Arbitraries for generating test data
 const patientArbitrary = fc.record({
   id: fc.uuid(),

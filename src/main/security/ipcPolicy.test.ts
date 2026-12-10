@@ -7,7 +7,15 @@ jest.mock('electron', () => ({ BrowserWindow: {}, dialog: {}, app: { getPath: ()
 import { DatabaseManager } from '../../database/DatabaseManager';
 import { AuthService } from '../services/AuthService';
 import { setupIpcHandlers } from '../ipc/ipcHandlers';
-import { PUBLIC_CHANNELS, REQUIRED, DENIED_MESSAGE, LOGIN_REQUIRED_MESSAGE } from './ipcPolicy';
+import {
+  PUBLIC_CHANNELS,
+  REQUIRED,
+  ROLE_ALLOW,
+  DENIED_MESSAGE,
+  LOGIN_REQUIRED_MESSAGE,
+  channelMatches,
+  roleAllows,
+} from './ipcPolicy';
 
 type Fn = (event: any, ...args: any[]) => Promise<any>;
 
@@ -55,15 +63,12 @@ describe('IPC session and role enforcement (real database, real handlers)', () =
     }
   });
 
-  test('receptionist and dentist are refused every admin-only channel; admin is let through', async () => {
+  test('receptionist and dentist are refused every restricted channel; admin is let through', async () => {
     for (const ch of Object.keys(REQUIRED)) {
       for (const sender of [RECEPTION, DENTIST]) {
         const res = await call(sender, ch);
         const role = sender === RECEPTION ? 'Receptionist' : 'Dentist';
-        // billing:updateInvoice / applyDiscount belong to invoices:update, which the receptionist holds.
-        const holds = role === 'Receptionist' && ['billing:updateInvoice', 'billing:applyDiscount'].includes(ch);
-        if (holds) expect(res.error).not.toBe(DENIED_MESSAGE);
-        else expect({ ch, role, error: res.error }).toEqual({ ch, role, error: DENIED_MESSAGE });
+        expect({ ch, role, error: res.error }).toEqual({ ch, role, error: DENIED_MESSAGE });
       }
       const admin = await call(ADMIN, ch === 'backup:export' || ch === 'backup:restore' ? 'app:health' : ch);
       expect(admin.error).not.toBe(DENIED_MESSAGE);
@@ -75,6 +80,181 @@ describe('IPC session and role enforcement (real database, real handlers)', () =
     const res = await call(RECEPTION, 'appointments:search', {});
     expect(res.error).not.toBe(LOGIN_REQUIRED_MESSAGE);
     expect(res.error).not.toBe(DENIED_MESSAGE);
+  });
+
+  // --- reception: booking, intake and collecting payment only -------------------------------
+
+  /** The clinical record, analytics and invoice changes the front desk must not reach. */
+  const CLINICAL_AND_ADMIN_CHANNELS = [
+    'visits:get',
+    'visits:getOpen',
+    'visits:open',
+    'visits:close',
+    'visits:getByPatient',
+    'visits:getByAppointment',
+    'treatments:getByPatient',
+    'treatments:getByVisit',
+    'treatments:createPlan',
+    'treatments:addToVisit',
+    'diagnoses:getByPatient',
+    'diagnoses:getByTooth',
+    'diagnoses:create',
+    'dentalChart:get',
+    'dentalChart:save',
+    'clinicalNotes:getByPatient',
+    'clinicalNotes:create',
+    'attachments:getByPatient',
+    'attachments:upload',
+    'templates:getAll',
+    'reports:kpis',
+    'reports:revenue',
+    'reports:visitHistory',
+    'reports:dashboard',
+    'reports:dailyAppointments',
+    'reports:exportCSV',
+    'reports:exportPDF',
+    'billing:auditTrail',
+    'billing:updateInvoice',
+    'billing:applyDiscount',
+  ];
+
+  test('the receptionist is refused the clinical record, analytics and invoice changes', async () => {
+    for (const ch of CLINICAL_AND_ADMIN_CHANNELS) {
+      expect(handlers.has(ch)).toBe(true);
+      const res = await call(RECEPTION, ch);
+      expect({ ch, error: res.error }).toEqual({ ch, error: DENIED_MESSAGE });
+    }
+  });
+
+  test('the dentist keeps the clinical record it needs to chart, examine and treat', async () => {
+    for (const ch of ['visits:getOpen', 'treatments:getByPatient', 'diagnoses:getByPatient', 'dentalChart:get', 'clinicalNotes:getByPatient']) {
+      expect(roleAllows('Dentist', ch)).toBe(true);
+      const res = await call(DENTIST, ch, 'no-such-patient');
+      expect({ ch, error: res.error }).not.toEqual({ ch, error: DENIED_MESSAGE });
+    }
+  });
+
+  test('the receptionist keeps booking, intake and payment collection', async () => {
+    // Reading and writing the patient record, the diary, follow-ups and the money side it needs.
+    for (const ch of ['patients:search', 'patients:get', 'appointments:getByDateRange', 'appointments:search',
+      'appointments:getCallList', 'followUps:listDueRecalls', 'billing:searchInvoices', 'billing:createInvoice',
+      'billing:recordPayment', 'settings:get']) {
+      expect(roleAllows('Receptionist', ch)).toBe(true);
+      expect(REQUIRED[ch] ?? '').not.toBe('admin:only');
+    }
+  });
+
+  test('a receptionist read of a patient carries no clinical fields; the dentist read does', async () => {
+    const created = await call(DENTIST, 'patients:create', {
+      firstName: 'سلمى',
+      lastName: 'فؤاد',
+      dateOfBirth: new Date('1991-03-04T00:00:00'),
+      phone: '01000000001',
+      address: 'شارع النيل',
+      allergies: ['بنسلين'],
+      medicalConditions: ['سكري'],
+      currentMedications: ['ميتفورمين'],
+    });
+    expect(created.success).toBe(true);
+    const patientId = created.data.id;
+
+    const receptionRead = await call(RECEPTION, 'patients:get', patientId);
+    expect(receptionRead.success).toBe(true);
+    expect(receptionRead.data.firstName).toBe('سلمى');
+    expect(receptionRead.data.address).toBe('شارع النيل');
+    expect(receptionRead.data.allergies).toBeUndefined();
+    expect(receptionRead.data.medicalConditions).toBeUndefined();
+    expect(receptionRead.data.currentMedications).toBeUndefined();
+
+    const dentistRead = await call(DENTIST, 'patients:get', patientId);
+    expect(dentistRead.data.allergies).toEqual(['بنسلين']);
+    expect(dentistRead.data.medicalConditions).toEqual(['سكري']);
+    expect(dentistRead.data.currentMedications).toEqual(['ميتفورمين']);
+  });
+
+  test('a receptionist edit cannot erase or set clinical fields', async () => {
+    const created = await call(DENTIST, 'patients:create', {
+      firstName: 'منى',
+      lastName: 'سالم',
+      dateOfBirth: new Date('1988-07-09T00:00:00'),
+      phone: '01000000002',
+      allergies: ['لاتكس'],
+      currentMedications: ['أسبرين'],
+    });
+    const patientId = created.data.id;
+
+    const res = await call(RECEPTION, 'patients:update', patientId, {
+      phone: '01000000003',
+      allergies: [],
+      medicalConditions: [],
+      currentMedications: [],
+    });
+    expect(res.success).toBe(true);
+
+    const after = await call(DENTIST, 'patients:get', patientId);
+    expect(after.data.phone).toBe('01000000003');
+    expect(after.data.allergies).toEqual(['لاتكس']);
+    expect(after.data.currentMedications).toEqual(['أسبرين']);
+  });
+
+  test('every allow entry names a channel that really exists', () => {
+    for (const [role, patterns] of Object.entries(ROLE_ALLOW)) {
+      for (const pattern of patterns) {
+        const matches = [...handlers.keys()].filter((ch) => channelMatches(pattern, ch));
+        expect({ role, pattern, found: matches.length > 0 }).toEqual({ role, pattern, found: true });
+      }
+    }
+  });
+
+  test('everything not on the receptionist allow list is refused, including channels added later', async () => {
+    // Fail-closed: this walks every registered channel, so a new IPC channel is denied to the
+    // front desk until someone deliberately adds it to ROLE_ALLOW.
+    for (const ch of handlers.keys()) {
+      if (PUBLIC_CHANNELS.has(ch)) continue;
+      let error: string | undefined;
+      try {
+        // Changing your own password is allowed; the actor id must be your own.
+        const res = await call(RECEPTION, ch, ...(ch === 'auth:changePassword' ? [ids.rec] : []));
+        error = res?.error;
+      } catch {
+        error = undefined; // reached the handler, so it was not refused
+      }
+      const allowed = roleAllows('Receptionist', ch);
+      if (allowed) expect({ ch, error }).not.toEqual({ ch, error: DENIED_MESSAGE });
+      else expect({ ch, error }).toEqual({ ch, error: DENIED_MESSAGE });
+    }
+  });
+
+  test('the intake address and the visit reason persist and reach the doctor', async () => {
+    const created = await call(RECEPTION, 'patients:create', {
+      firstName: 'هدى',
+      lastName: 'منصور',
+      dateOfBirth: new Date('1995-05-06T00:00:00'),
+      phone: '01000000009',
+      address: '١٢ شارع الجمهورية، المنصورة',
+    });
+    expect(created.success).toBe(true);
+    const patientId = created.data.id;
+
+    const receptionRead = await call(RECEPTION, 'patients:get', patientId);
+    expect(receptionRead.data.address).toBe('١٢ شارع الجمهورية، المنصورة');
+    const doctorRead = await call(DENTIST, 'patients:get', patientId);
+    expect(doctorRead.data.address).toBe('١٢ شارع الجمهورية، المنصورة');
+
+    const booked = await call(RECEPTION, 'appointments:create', {
+      patientId,
+      dentistId: ids.doc,
+      startTime: new Date('2026-12-11T10:00:00'),
+      duration: 30,
+      appointmentType: 'Consultation',
+      reason: 'ألم في الضرس السفلي',
+    });
+    expect({ ok: booked.success, err: booked.error }).toEqual({ ok: true, err: undefined });
+
+    const asDoctor = await call(DENTIST, 'appointments:get', booked.data.id);
+    expect(asDoctor.success).toBe(true);
+    expect(asDoctor.data.reason).toBe('ألم في الضرس السفلي');
+    expect(asDoctor.data.patientId).toBe(patientId);
   });
 
   test('the actor is the session user, whatever the renderer sends', async () => {

@@ -10,6 +10,7 @@ import { TreatmentsPlanPanel } from './TreatmentsPlanPanel';
 import { DiagnosesPanel } from './DiagnosesPanel';
 import { HistoryPanel } from './HistoryPanel';
 import { G } from '../../theme/green';
+import { useAuth } from '../../context/AuthContext';
 
 // Loaded only when the dental chart tab is opened (the chart library is large).
 const DentalChartSection = React.lazy(() =>
@@ -112,8 +113,25 @@ const Card: React.FC<{ title: string; hint?: string; children: React.ReactNode }
 );
 
 export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }) => {
+  const { hasPermission } = useAuth();
+  // The chart, visits, plan, diagnoses and clinical notes belong to the doctor. Reception opens
+  // the patient to book, register and collect payment, so it gets the overview only.
+  const canClinical = hasPermission('clinicalNotes:read');
+  const tabs = [
+    { key: 'overview', label: 'نظرة عامة' },
+    ...(canClinical
+      ? [
+          { key: 'chart', label: 'مخطط الأسنان' },
+          { key: 'visits', label: 'الزيارات' },
+          { key: 'plan', label: 'الخطة العلاجية' },
+          { key: 'diagnoses', label: 'التشخيصات' },
+          { key: 'history', label: 'التاريخ' },
+        ]
+      : []),
+  ];
   const [record, setRecord] = useState<Patient>(patient);
   const [tab, setTab] = useState(0);
+  const activeTab = tabs[Math.min(tab, tabs.length - 1)].key;
   const [editing, setEditing] = useState(false);
   const [savingChart, setSavingChart] = useState(false);
   // The dental chart holds its edits until Save, so leaving it must not drop them silently.
@@ -262,16 +280,13 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
           '& .MuiTabs-indicator': { backgroundColor: G.brand700, height: 2.5 },
         }}
       >
-        <Tab label="نظرة عامة" />
-        <Tab label="مخطط الأسنان" />
-        <Tab label="الزيارات" />
-        <Tab label="الخطة العلاجية" />
-        <Tab label="التشخيصات" />
-        <Tab label="التاريخ" />
+        {tabs.map((item) => (
+          <Tab key={item.key} label={item.label} />
+        ))}
       </Tabs>
 
       <Box sx={{ pt: 1.75 }}>
-        {tab === 1 && (
+        {activeTab === 'chart' && (
           <Suspense
             fallback={
               <Box sx={{ p: 4, textAlign: 'center' }}>
@@ -287,25 +302,25 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
           </Suspense>
         )}
 
-        {tab === 2 && (
+        {activeTab === 'visits' && (
           <VisitsPanel
             patientId={record.id}
             patientName={`${record.firstName} ${record.lastName}`.trim()}
           />
         )}
 
-        {tab === 3 && <TreatmentsPlanPanel patientId={record.id} />}
+        {activeTab === 'plan' && <TreatmentsPlanPanel patientId={record.id} />}
 
-        {tab === 4 && (
+        {activeTab === 'diagnoses' && (
           <DiagnosesPanel
             patientId={record.id}
             patientName={`${record.firstName} ${record.lastName}`.trim()}
           />
         )}
 
-        {tab === 5 && <HistoryPanel patientId={record.id} />}
+        {activeTab === 'history' && <HistoryPanel patientId={record.id} />}
 
-        {tab === 0 && (
+        {activeTab === 'overview' && (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1.55fr 1fr' }, gap: '14px', alignItems: 'start' }}>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <Card title="البيانات الشخصية">
@@ -331,26 +346,30 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onClose }
                 </InfoRow>
               </Card>
 
-              <Card title="الملف الطبي" hint="مهم قبل أي علاج">
-                <InfoRow label="الحساسية">
-                  {allergyText ? (
-                    <Box component="span" sx={{ color: '#b45309' }}>
-                      {allergyText}
-                    </Box>
-                  ) : (
-                    <EmptyValue text="لا توجد حساسية مسجلة" onAdd={() => setEditing(true)} />
-                  )}
-                </InfoRow>
-                <InfoRow label="الأدوية الحالية">
-                  {medicationsText || <EmptyValue text="لا توجد أدوية" onAdd={() => setEditing(true)} />}
-                </InfoRow>
-                <InfoRow label="التاريخ المرضي">
-                  {conditionsText || <EmptyValue text="لا يوجد" onAdd={() => setEditing(true)} />}
-                </InfoRow>
-                <InfoRow label="ملاحظات" last>
-                  {historyText || <EmptyValue text="لا توجد ملاحظات" onAdd={() => setEditing(true)} />}
-                </InfoRow>
-              </Card>
+              {canClinical && (
+                <>
+                <Card title="الملف الطبي" hint="مهم قبل أي علاج">
+                  <InfoRow label="الحساسية">
+                    {allergyText ? (
+                      <Box component="span" sx={{ color: '#b45309' }}>
+                        {allergyText}
+                      </Box>
+                    ) : (
+                      <EmptyValue text="لا توجد حساسية مسجلة" onAdd={() => setEditing(true)} />
+                    )}
+                  </InfoRow>
+                  <InfoRow label="الأدوية الحالية">
+                    {medicationsText || <EmptyValue text="لا توجد أدوية" onAdd={() => setEditing(true)} />}
+                  </InfoRow>
+                  <InfoRow label="التاريخ المرضي">
+                    {conditionsText || <EmptyValue text="لا يوجد" onAdd={() => setEditing(true)} />}
+                  </InfoRow>
+                  <InfoRow label="ملاحظات" last>
+                    {historyText || <EmptyValue text="لا توجد ملاحظات" onAdd={() => setEditing(true)} />}
+                  </InfoRow>
+                </Card>
+                </>
+              )}
             </Box>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>

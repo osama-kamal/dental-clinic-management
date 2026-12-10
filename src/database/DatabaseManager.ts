@@ -714,6 +714,18 @@ export class DatabaseManager {
           `);
         },
       },
+      {
+        version: 12,
+        up: (db: SqlJsDatabase) => {
+          // Why the patient is coming, as the desk wrote it down. This is the appointment's own
+          // reason, separate from any clinical diagnosis the doctor records later.
+          const columns = db.exec('PRAGMA table_info(appointments)');
+          const names = columns.length ? columns[0].values.map((row: any) => String(row[1])) : [];
+          if (!names.includes('reason')) {
+            db.run('ALTER TABLE appointments ADD COLUMN reason TEXT');
+          }
+        },
+      },
     ];
   }
 

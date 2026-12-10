@@ -65,6 +65,8 @@ export interface Appointment {
   duration: number; // minutes
   appointmentType: string;
   status: AppointmentStatus;
+  /** Why the patient is coming, as the desk wrote it. Not a clinical diagnosis. */
+  reason?: string;
   notes?: string;
   cancellationReason?: string;
   /** When the patient checked in at the desk. */

@@ -9,6 +9,8 @@ export interface AppointmentInput {
   startTime: Date;
   duration: number; // minutes
   appointmentType: string;
+  /** Why the patient is coming, as the desk wrote it. Kept apart from clinical notes. */
+  reason?: string;
   notes?: string;
 }
 
@@ -114,8 +116,8 @@ export class AppointmentService {
       this.db.executeUpdate(
         `INSERT INTO appointments (
           id, patient_id, dentist_id, start_time, duration, appointment_type,
-          status, notes, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          status, reason, notes, created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           data.patientId.trim(),
@@ -124,6 +126,7 @@ export class AppointmentService {
           data.duration,
           data.appointmentType.trim(),
           status,
+          data.reason?.trim() || null,
           data.notes?.trim() || null,
           createdBy,
           now,
@@ -226,6 +229,10 @@ export class AppointmentService {
       if (data.appointmentType !== undefined) {
         updates.push('appointment_type = ?');
         params.push(data.appointmentType.trim());
+      }
+      if (data.reason !== undefined) {
+        updates.push('reason = ?');
+        params.push(data.reason?.trim() || null);
       }
       if (data.notes !== undefined) {
         updates.push('notes = ?');
@@ -624,6 +631,7 @@ export class AppointmentService {
       duration: row.duration,
       appointmentType: row.appointment_type,
       status: row.status as AppointmentStatus,
+      reason: row.reason || undefined,
       notes: row.notes || undefined,
       cancellationReason: row.cancellation_reason || undefined,
       checkedInAt: row.checked_in_at ? new Date(row.checked_in_at) : undefined,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -41,6 +41,13 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [currency, setCurrency] = useState('');
+
+  useEffect(() => {
+    ipcClient.getClinicSettings().then((res) => {
+      if (res.success && res.data) setCurrency((res.data as any).currencySymbol || '');
+    });
+  }, []);
 
   const handleSubmit = async () => {
     if (!invoice || !user) return;
@@ -83,7 +90,7 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
             {invoice.invoiceNumber} - {invoice.patientName}
           </Typography>
           <Typography variant="h6" color="primary" sx={{ mt: 1 }}>
-            Balance Due: ${invoice.balance.toFixed(2)}
+            المتبقي: {invoice.balance.toFixed(2)} {currency}
           </Typography>
         </Box>
 
@@ -100,7 +107,7 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({ invoice, open, onClose
               onChange={(e) => setAmount(parseFloat(e.target.value))}
               disabled={loading}
               inputProps={{ min: 0, max: invoice.balance, step: 0.01 }}
-              InputProps={{ startAdornment: <Typography sx={{ mr: 1 }}>$</Typography> }}
+              InputProps={{ startAdornment: <Typography sx={{ mr: 1 }}>{currency}</Typography> }}
             />
           </Grid>
           <Grid item xs={12}>

@@ -53,6 +53,8 @@ export const PatientList: React.FC = () => {
   const [showImport, setShowImport] = useState(false);
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('patients:delete');
+  // The allergy column is clinical information the front desk is not given, so it is not shown.
+  const canClinical = hasPermission('clinicalNotes:read');
   const [mergeTarget, setMergeTarget] = useState<Patient | null>(null);
   const [notice, setNotice] = useState('');
 
@@ -243,7 +245,9 @@ export const PatientList: React.FC = () => {
                   <TableCell>تاريخ الميلاد</TableCell>
                   <TableCell>الهاتف</TableCell>
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>البريد الإلكتروني</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>الحساسية</TableCell>
+                  {canClinical && (
+                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>الحساسية</TableCell>
+                  )}
                   <TableCell align="left">إجراءات</TableCell>
                 </TableRow>
               </TableHead>
@@ -265,15 +269,17 @@ export const PatientList: React.FC = () => {
                       <TableCell sx={{ color: patient.email ? 'inherit' : G.textMuted, display: { xs: 'none', md: 'table-cell' } }}>
                         {patient.email || 'غير مسجل'}
                       </TableCell>
-                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
-                        {hasAllergies(patient.allergies) ? (
-                          <Chip label="لديه حساسية" color="warning" size="small" />
-                        ) : (
-                          <Typography component="span" sx={{ color: G.textMuted, fontSize: 12.5 }}>
-                            لا يوجد
-                          </Typography>
-                        )}
-                      </TableCell>
+                      {canClinical && (
+                        <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                          {hasAllergies(patient.allergies) ? (
+                            <Chip label="لديه حساسية" color="warning" size="small" />
+                          ) : (
+                            <Typography component="span" sx={{ color: G.textMuted, fontSize: 12.5 }}>
+                              لا يوجد
+                            </Typography>
+                          )}
+                        </TableCell>
+                      )}
                       <TableCell align="left">
                         <IconButton size="small" onClick={() => handleViewPatient(patient)} title="فتح ملف المريض">
                           <Visibility fontSize="small" />
@@ -296,7 +302,7 @@ export const PatientList: React.FC = () => {
                   ))}
                 {patients.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                    <TableCell colSpan={canClinical ? 7 : 6} align="center" sx={{ py: 4 }}>
                       <Typography sx={{ color: G.textMuted, fontSize: 13 }}>لا يوجد مرضى مطابقون للبحث</Typography>
                     </TableCell>
                   </TableRow>

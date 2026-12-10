@@ -334,45 +334,147 @@ export class PatientService {
    * Prevents deletion if patient has associated appointments or treatments
    * Requirements: 2.7
    */
+  /**
+   * Remove a patient, or say plainly what is still attached to them.
+   *
+   * A patient with history is not deleted by accident: the message names what exists, so the
+   * person either merges a duplicate or clears the record knowingly.
+   */
   deletePatient(id: string): boolean {
-    try {
-      // Check if patient exists
-      const patient = this.getPatient(id);
-      if (!patient) {
-        throw new Error('Patient not found');
-      }
-
-      // Check for associated appointments
-      const appointments = this.db.executeQuery(
-        'SELECT COUNT(*) as count FROM appointments WHERE patient_id = ?',
-        [id]
-      );
-      if (appointments[0] && (appointments[0] as any).count > 0) {
-        throw new Error(
-          'Cannot delete patient with associated appointments'
-        );
-      }
-
-      // Check for associated treatment plans
-      const treatmentPlans = this.db.executeQuery(
-        'SELECT COUNT(*) as count FROM treatment_plans WHERE patient_id = ?',
-        [id]
-      );
-      if (treatmentPlans[0] && (treatmentPlans[0] as any).count > 0) {
-        throw new Error(
-          'Cannot delete patient with associated treatment plans'
-        );
-      }
-
-      // Delete patient
-      this.db.executeUpdate('DELETE FROM patients WHERE id = ?', [id]);
-
-      logger.info('Patient deleted', { patientId: id });
-      return true;
-    } catch (error) {
-      logger.error('Failed to delete patient', { error, id });
-      throw error;
+    const patient = this.getPatient(id);
+    if (!patient) {
+      throw new Error('المريض غير موجود');
     }
+
+    const blockers = this.describePatientHistory(id);
+    if (blockers.length > 0) {
+      throw new Error(
+        `مينفعش يتحذف ${patient.firstName} ${patient.lastName} لأن عنده ${blockers.join('، ')}. استخدم الدمج لو ده ملف مكرر، أو اقفل الملفات الأول.`
+      );
+    }
+
+    this.db.executeUpdate('DELETE FROM patients WHERE id = ?', [id]);
+    logger.info('Patient deleted', { patientId: id });
+    return true;
+  }
+
+  /** What the patient already has on file, in words the clinic uses. */
+  private describePatientHistory(id: string): string[] {
+    const checks: Array<{ table: string; label: string; singular: string }> = [
+      { table: 'appointments', label: 'مواعيد', singular: 'ميعاد' },
+      { table: 'visits', label: 'زيارات', singular: 'زيارة' },
+      { table: 'treatment_plans', label: 'خطط علاج', singular: 'خطة علاج' },
+      { table: 'invoices', label: 'فواتير', singular: 'فاتورة' },
+      { table: 'clinical_notes', label: 'ملاحظات إكلينيكية', singular: 'ملاحظة إكلينيكية' },
+      { table: 'diagnoses', label: 'تشخيصات', singular: 'تشخيص' },
+      { table: 'attachments', label: 'مرفقات', singular: 'مرفق' },
+      { table: 'recalls', label: 'متابعات', singular: 'متابعة' },
+      { table: 'waiting_list', label: 'طلبات في قائمة الانتظار', singular: 'طلب في قائمة الانتظار' },
+    ];
+
+    const found: string[] = [];
+    for (const check of checks) {
+      const row = this.db.executeQueryOne<any>(
+        `SELECT COUNT(*) AS count FROM ${check.table} WHERE patient_id = ?`,
+        [id]
+      );
+      const count = Number(row?.count ?? 0);
+      if (count > 0) {
+        found.push(count === 1 ? check.singular : `${count} ${check.label}`);
+      }
+    }
+
+    const chart = this.db.executeQueryOne<any>('SELECT patient_id FROM dental_charts WHERE patient_id = ?', [id]);
+    if (chart) found.push('رسم أسنان');
+
+    return found;
+  }
+
+  /** Tables that point at a patient, in the order a merge moves them. */
+  private static readonly PATIENT_REFERENCES: Array<{ table: string; label: string }> = [
+    { table: 'appointments', label: 'المواعيد' },
+    { table: 'visits', label: 'الزيارات' },
+    { table: 'treatment_plans', label: 'خطط العلاج' },
+    { table: 'invoices', label: 'الفواتير' },
+    { table: 'clinical_notes', label: 'الملاحظات' },
+    { table: 'diagnoses', label: 'التشخيصات' },
+    { table: 'attachments', label: 'المرفقات' },
+    { table: 'recalls', label: 'المتابعات' },
+    { table: 'waiting_list', label: 'قائمة الانتظار' },
+  ];
+
+  /**
+   * Fold one patient file into another.
+   *
+   * Duplicates happen when a name is typed twice or a family member's phone is reused, and
+   * deleting one would take its appointments and invoices with it. Merging moves everything onto
+   * the file being kept, then removes the duplicate.
+   */
+  mergePatients(keepId: string, duplicateId: string, mergedBy?: string): { moved: Record<string, number>; keptId: string } {
+    if (keepId === duplicateId) {
+      throw new Error('اختار ملفين مختلفين');
+    }
+
+    const keep = this.getPatient(keepId);
+    const duplicate = this.getPatient(duplicateId);
+    if (!keep || !duplicate) {
+      throw new Error('أحد الملفين غير موجود');
+    }
+
+    const moved: Record<string, number> = {};
+
+    this.db.executeTransaction(() => {
+      for (const reference of PatientService.PATIENT_REFERENCES) {
+        const before = this.db.executeQueryOne<any>(
+          `SELECT COUNT(*) AS count FROM ${reference.table} WHERE patient_id = ?`,
+          [duplicateId]
+        );
+        const count = Number(before?.count ?? 0);
+        if (count > 0) {
+          this.db.executeUpdate(
+            `UPDATE ${reference.table} SET patient_id = ? WHERE patient_id = ?`,
+            [keepId, duplicateId]
+          );
+          moved[reference.label] = count;
+        }
+      }
+
+      // A dental chart is one per patient, so the duplicate's chart is only kept when the
+      // surviving file has none.
+      const keptChart = this.db.executeQueryOne<any>('SELECT patient_id FROM dental_charts WHERE patient_id = ?', [keepId]);
+      const duplicateChart = this.db.executeQueryOne<any>('SELECT patient_id FROM dental_charts WHERE patient_id = ?', [duplicateId]);
+      if (duplicateChart && !keptChart) {
+        this.db.executeUpdate('UPDATE dental_charts SET patient_id = ? WHERE patient_id = ?', [keepId, duplicateId]);
+        moved['رسم الأسنان'] = 1;
+      } else if (duplicateChart) {
+        this.db.executeUpdate('DELETE FROM dental_charts WHERE patient_id = ?', [duplicateId]);
+      }
+
+      this.db.executeUpdate('DELETE FROM patients WHERE id = ?', [duplicateId]);
+    });
+
+    try {
+      this.db.executeUpdate(
+        `INSERT INTO audit_log (id, entity_type, entity_id, action, details, user_id, created_at)
+         VALUES (?, 'patient', ?, 'merge', ?, ?, ?)`,
+        [
+          randomUUID(),
+          keepId,
+          JSON.stringify({
+            mergedPatientId: duplicateId,
+            mergedName: `${duplicate.firstName} ${duplicate.lastName}`.trim(),
+            moved,
+          }),
+          mergedBy || null,
+          new Date().toISOString(),
+        ]
+      );
+    } catch (error) {
+      logger.error('Patient merge audit write failed', { error, keepId, duplicateId });
+    }
+
+    logger.info('Patients merged', { keepId, duplicateId, moved });
+    return { moved, keptId: keepId };
   }
 
   /**

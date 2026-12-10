@@ -19,6 +19,8 @@ interface DentalChartPanelProps {
   readOnly?: boolean;
   /** Called (debounced) with the current chart JSON whenever the dentist edits it. */
   onChange?: (chart: any) => void;
+  /** Opens the "record a treatment" dialog for the selected tooth. */
+  onRecordTreatment?: (tooth: number) => void;
 }
 
 /** Palette handed to the library so its artwork matches the app (green accent, soft greys). */
@@ -60,6 +62,7 @@ export const DentalChartPanel: React.FC<DentalChartPanelProps> = ({
   initialChart,
   readOnly = false,
   onChange,
+  onRecordTreatment,
 }) => {
   const timer = useRef<number | undefined>(undefined);
   const [selection, setSelection] = useState<number[]>([]);
@@ -112,7 +115,7 @@ export const DentalChartPanel: React.FC<DentalChartPanelProps> = ({
       </div>
       {!readOnly && selectedTooth !== null && (
         <div className="tooth-editor">
-          <ToothEditor tooth={selectedTooth} />
+          <ToothEditor tooth={selectedTooth} onCreateTreatment={onRecordTreatment} />
         </div>
       )}
     </OdontogramProvider>

@@ -1,6 +1,19 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
-import { Save, Lock, CheckCircle } from '@mui/icons-material';
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  MenuItem,
+  Paper,
+  TextField,
+  Typography,
+} from '@mui/material';
+import { Save, Lock, CheckCircle, MedicalServices } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { useAuth } from '../../context/AuthContext';
 import { DentalChartPanel } from './DentalChartPanel';
@@ -19,6 +32,19 @@ interface DentalChartSectionProps {
    */
   saveRef?: React.MutableRefObject<(() => Promise<boolean>) | null>;
 }
+
+const TREATMENT_TYPES = ['حشو', 'تنظيف', 'خلع', 'علاج عصب', 'تركيب تاج', 'زرعة', 'كشف'];
+
+/** Reads the tooth's current chart state and suggests the treatment that finding implies. */
+const suggestTreatment = (chart: any, tooth: number): string => {
+  const toothState = chart?.teeth?.[String(tooth)];
+  if (!toothState) return 'كشف';
+  if (toothState.restorationType === 'implant') return 'زرعة';
+  if (toothState.crownNeeded) return 'تركيب تاج';
+  if (toothState.missingClosed) return 'خلع';
+  if (Array.isArray(toothState.caries) && toothState.caries.length > 0) return 'حشو';
+  return 'كشف';
+};
 
 const LEGEND: Array<{ label: string; color: string }> = [
   { label: 'سليم', color: '#ffffff' },
@@ -50,6 +76,13 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
   const [saving, setSaving] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  // Treatment recorded straight from the chart: the tooth is the one the dentist selected.
+  const [treatmentTooth, setTreatmentTooth] = useState<number | null>(null);
+  const [treatmentType, setTreatmentType] = useState(TREATMENT_TYPES[0]);
+  const [treatmentCost, setTreatmentCost] = useState('');
+  const [treatmentNotes, setTreatmentNotes] = useState('');
+  const [treatmentError, setTreatmentError] = useState('');
+  const [treatmentSaving, setTreatmentSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,6 +144,52 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
   useEffect(() => {
     if (saveRef) saveRef.current = saveNow;
   }, [saveRef, saveNow]);
+
+  const openTreatmentDialog = (tooth: number) => {
+    setTreatmentTooth(tooth);
+    setTreatmentType(suggestTreatment(pending || saved, tooth));
+    setTreatmentCost('');
+    setTreatmentNotes('');
+    setTreatmentError('');
+  };
+
+  const saveChartTreatment = async () => {
+    if (treatmentTooth === null) return;
+    const parsedCost = Number(treatmentCost);
+    if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+      setTreatmentError('اكتب تكلفة صحيحة');
+      return;
+    }
+    if (!user) {
+      setTreatmentError('لازم تسجيل الدخول');
+      return;
+    }
+    setTreatmentSaving(true);
+    setTreatmentError('');
+    try {
+      const res = await ipcClient.createTreatmentPlan(
+        patientId,
+        [
+          {
+            code: `T${treatmentTooth}`,
+            description: treatmentType,
+            estimatedCost: parsedCost,
+            notes: treatmentNotes.trim() || undefined,
+            toothNumber: treatmentTooth,
+          },
+        ],
+        user.id
+      );
+      if (!res.success) {
+        setTreatmentError(res.error || 'تعذر تسجيل العلاج');
+        return;
+      }
+      setTreatmentTooth(null);
+      setMessage({ type: 'success', text: `تم تسجيل ${treatmentType} للسن ${treatmentTooth} في خطة المريض` });
+    } finally {
+      setTreatmentSaving(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -267,6 +346,7 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
         initialChart={saved}
         readOnly={!canEdit}
         onChange={setPending}
+        onRecordTreatment={canEdit ? openTreatmentDialog : undefined}
       />
 
       <Box
@@ -320,6 +400,66 @@ export const DentalChartSection: React.FC<DentalChartSectionProps> = ({
           <span>ترقيم FDI</span>
         </Box>
       </Box>
+
+      <Dialog open={treatmentTooth !== null} onClose={() => setTreatmentTooth(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontSize: 16, fontWeight: 700 }}>
+          تسجيل علاج للسن {treatmentTooth ?? ''}
+        </DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: 12, color: G.textSecondary, mb: 1.5 }}>
+            العلاج يُضاف إلى خطة المريض بنفس السن المحدد في المخطط.
+          </Typography>
+          {treatmentError && (
+            <Alert severity="error" sx={{ mb: 1.5 }}>
+              {treatmentError}
+            </Alert>
+          )}
+          <TextField
+            select
+            fullWidth
+            label="نوع العلاج"
+            value={treatmentType}
+            onChange={(e) => setTreatmentType(e.target.value)}
+            sx={{ mb: 1.5 }}
+          >
+            {TREATMENT_TYPES.map((type) => (
+              <MenuItem key={type} value={type}>
+                {type}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            fullWidth
+            label="التكلفة"
+            value={treatmentCost}
+            onChange={(e) => setTreatmentCost(e.target.value.replace(/[^0-9.]/g, ''))}
+            inputProps={{ dir: 'ltr' }}
+          />
+          <TextField
+            fullWidth
+            multiline
+            minRows={2}
+            label="ملاحظات"
+            value={treatmentNotes}
+            onChange={(e) => setTreatmentNotes(e.target.value)}
+            sx={{ mt: 1.5 }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setTreatmentTooth(null)} sx={{ color: G.textSecondary }}>
+            رجوع
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<MedicalServices fontSize="small" />}
+            onClick={saveChartTreatment}
+            disabled={treatmentSaving}
+            sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
+          >
+            حفظ العلاج
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Paper>
   );
 };

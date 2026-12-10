@@ -101,6 +101,8 @@ const Chip: React.FC<{
 
 interface ToothEditorProps {
   tooth: number;
+  /** Opens the "record a treatment for this tooth" dialog in the chart card. */
+  onCreateTreatment?: (tooth: number) => void;
 }
 
 /**
@@ -110,7 +112,7 @@ interface ToothEditorProps {
  * the arch behind it repaints as the dentist clicks; there is no deferred apply step and
  * therefore no cancel that could undo a click. "تم" just closes the editor.
  */
-export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth }) => {
+export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth, onCreateTreatment }) => {
   const [state, setState] = useState<ToothState>(() => readTooth(tooth));
 
   const refresh = useCallback(() => setState(readTooth(tooth)), [tooth]);
@@ -216,6 +218,16 @@ export const ToothEditor: React.FC<ToothEditorProps> = ({ tooth }) => {
         <Typography sx={{ fontSize: 11, color: G.textMuted, maxWidth: 200, lineHeight: 1.5 }}>
           التغييرات تُطبّق على المخطط فورًا، وتُحفظ بزر «حفظ المخطط».
         </Typography>
+        {onCreateTreatment && (
+          <Button
+            variant="outlined"
+            size="small"
+            onClick={() => onCreateTreatment(tooth)}
+            sx={{ height: 30, borderColor: G.border, color: G.text, '&:hover': { borderColor: G.borderStrong, bgcolor: G.pageAlt } }}
+          >
+            تسجيل علاج لهذا السن
+          </Button>
+        )}
         <Button
           variant="contained"
           size="small"

@@ -273,7 +273,16 @@ export function setupIpcHandlers(
       return { success: true, data: result };
     } catch (error) {
       logger.error('Delete patient failed', { error });
-      return { success: false, error: String(error) };
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('patients:merge', async (event, keepId: string, duplicateId: string, mergedBy?: string) => {
+    try {
+      return { success: true, data: patientService.mergePatients(keepId, duplicateId, mergedBy) };
+    } catch (error) {
+      logger.error('Merge patients failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
 

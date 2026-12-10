@@ -150,6 +150,10 @@ export class IpcClient {
     return this.invoke('patients:update', patientId, patientData);
   }
 
+  async mergePatients(keepId: string, duplicateId: string, mergedBy?: string) {
+    return this.invoke('patients:merge', keepId, duplicateId, mergedBy);
+  }
+
   async deletePatient(patientId: string) {
     return this.invoke('patients:delete', patientId);
   }

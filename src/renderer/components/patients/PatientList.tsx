@@ -17,11 +17,13 @@ import {
   CircularProgress,
   Alert,
 } from '@mui/material';
-import { Add, Edit, Visibility, Search, CloudUpload } from '@mui/icons-material';
+import { Add, Edit, Visibility, Search, CloudUpload, CallMerge, DeleteOutline } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { formatArabicDate } from '../../utils/format';
 import { PatientForm } from './PatientForm';
 import { PatientImportDialog } from './PatientImportDialog';
+import { PatientMergeDialog } from './PatientMergeDialog';
+import { useAuth } from '../../context/AuthContext';
 import { PatientDetail } from './PatientDetail';
 import { G } from '../../theme/green';
 
@@ -49,6 +51,23 @@ export const PatientList: React.FC = () => {
   const [showForm, setShowForm] = useState(false);
   const [showDetail, setShowDetail] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const { hasPermission } = useAuth();
+  const canWrite = hasPermission('patients:delete');
+  const [mergeTarget, setMergeTarget] = useState<Patient | null>(null);
+  const [notice, setNotice] = useState('');
+
+  const handleDelete = async (patient: Patient) => {
+    setError('');
+    setNotice('');
+    if (!window.confirm(`حذف ملف ${patient.firstName} ${patient.lastName}؟`)) return;
+    const res = await ipcClient.deletePatient(patient.id);
+    if (!res.success) {
+      setError(res.error || 'تعذر حذف المريض');
+      return;
+    }
+    setNotice('اتحذف الملف');
+    loadPatients();
+  };
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
 
   useEffect(() => {
@@ -169,8 +188,13 @@ export const PatientList: React.FC = () => {
       </Box>
 
       {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>
           {error}
+        </Alert>
+      )}
+      {notice && !error && (
+        <Alert severity="success" sx={{ mb: 2 }} onClose={() => setNotice('')}>
+          {notice}
         </Alert>
       )}
 
@@ -257,6 +281,16 @@ export const PatientList: React.FC = () => {
                         <IconButton size="small" onClick={() => handleEditPatient(patient)} title="تعديل بيانات المريض">
                           <Edit fontSize="small" />
                         </IconButton>
+                        {canWrite && (
+                          <>
+                            <IconButton size="small" onClick={() => setMergeTarget(patient)} title="دمج كملف مكرر">
+                              <CallMerge fontSize="small" />
+                            </IconButton>
+                            <IconButton size="small" onClick={() => handleDelete(patient)} title="حذف الملف">
+                              <DeleteOutline fontSize="small" />
+                            </IconButton>
+                          </>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -284,6 +318,15 @@ export const PatientList: React.FC = () => {
           />
         </Paper>
       )}
+
+      <PatientMergeDialog
+        duplicate={mergeTarget}
+        patients={patients}
+        onClose={(changed) => {
+          setMergeTarget(null);
+          if (changed) loadPatients();
+        }}
+      />
 
       <PatientImportDialog
         open={showImport}

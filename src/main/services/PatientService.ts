@@ -421,6 +421,16 @@ export class PatientService {
       throw new Error('أحد الملفين غير موجود');
     }
 
+    // A patient has one dental chart, so two charts cannot both survive a merge. Rather than
+    // dropping one silently, the merge stops and the two files stay as they are.
+    const keptChart = this.db.executeQueryOne<any>('SELECT patient_id FROM dental_charts WHERE patient_id = ?', [keepId]);
+    const duplicateChart = this.db.executeQueryOne<any>('SELECT patient_id FROM dental_charts WHERE patient_id = ?', [duplicateId]);
+    if (keptChart && duplicateChart) {
+      throw new Error(
+        `الاتنين عندهم رسم أسنان، ومينفعش يتحفظوا في ملف واحد. راجع الرسمين الأول، أو ادمج من ناحية تانية بعد ما تحدد الرسم الصح.`
+      );
+    }
+
     const moved: Record<string, number> = {};
 
     this.db.executeTransaction(() => {
@@ -439,15 +449,10 @@ export class PatientService {
         }
       }
 
-      // A dental chart is one per patient, so the duplicate's chart is only kept when the
-      // surviving file has none.
-      const keptChart = this.db.executeQueryOne<any>('SELECT patient_id FROM dental_charts WHERE patient_id = ?', [keepId]);
-      const duplicateChart = this.db.executeQueryOne<any>('SELECT patient_id FROM dental_charts WHERE patient_id = ?', [duplicateId]);
-      if (duplicateChart && !keptChart) {
+      // Only the duplicate had a chart, so it moves to the surviving file unchanged.
+      if (duplicateChart) {
         this.db.executeUpdate('UPDATE dental_charts SET patient_id = ? WHERE patient_id = ?', [keepId, duplicateId]);
         moved['رسم الأسنان'] = 1;
-      } else if (duplicateChart) {
-        this.db.executeUpdate('DELETE FROM dental_charts WHERE patient_id = ?', [duplicateId]);
       }
 
       this.db.executeUpdate('DELETE FROM patients WHERE id = ?', [duplicateId]);

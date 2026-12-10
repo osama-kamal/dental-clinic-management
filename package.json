@@ -80,6 +80,7 @@
     "react": "^18.2.0",
     "react-advanced-odontogram": "^2.9.0",
     "react-dom": "^18.2.0",
+    "selfsigned": "^2.4.1",
     "sql.js": "^1.13.0",
     "uuid": "^9.0.1"
   },

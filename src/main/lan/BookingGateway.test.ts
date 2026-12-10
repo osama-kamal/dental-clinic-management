@@ -1,0 +1,229 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import http from 'http';
+import https from 'https';
+import crypto from 'crypto';
+import tls from 'tls';
+import { DatabaseManager } from '../../database/DatabaseManager';
+import { AuthService } from '../services/AuthService';
+import { AppointmentService } from '../services/AppointmentService';
+import { PatientService } from '../services/PatientService';
+import { BookingGateway } from './BookingGateway';
+
+const hmac = (k: string, m: string) => crypto.createHmac('sha256', k).update(m).digest('hex');
+
+describe('booking gateway (sample data, real TLS on localhost)', () => {
+  let dir: string;
+  let db: DatabaseManager;
+  let gw: BookingGateway;
+  let port: number;
+  let dentistId: string;
+  let deviceToken = '';
+  let hostPem = '';
+  const sessions: Record<string, string> = {};
+
+  /** A client that pins the host certificate fingerprint, like the second computer does. */
+  const req = (method: string, p: string, opts: { token?: string; session?: string; body?: any; pin?: string; pinPem?: string; raw?: string } = {}) =>
+    new Promise<{ status: number; json: any }>((resolve, reject) => {
+      const data = opts.raw ?? (opts.body ? JSON.stringify(opts.body) : '');
+      const r = https.request(
+        {
+          host: '127.0.0.1',
+          port,
+          path: p,
+          method,
+          // With a pinned certificate the client trusts ONLY that certificate; without one (pairing) it
+          // has nothing to trust yet and reads the certificate to pin.
+          ...(opts.pinPem
+            ? { rejectUnauthorized: true, ca: [opts.pinPem], checkServerIdentity: () => undefined }
+            : { rejectUnauthorized: false }),
+          headers: {
+            'Content-Type': 'application/json',
+            ...(opts.token ? { Authorization: `Device ${opts.token}` } : {}),
+            ...(opts.session ? { 'X-Session': opts.session } : {}),
+          },
+        },
+        (res) => {
+          let s = '';
+          res.on('data', (c) => (s += c));
+          res.on('end', () => resolve({ status: res.statusCode || 0, json: s ? JSON.parse(s) : null }));
+        }
+      );
+      r.on('error', reject);
+      // Pinning, as the second computer does it: the certificate must be the one seen at pairing.
+      r.on('socket', (sock) => {
+        sock.on('secureConnect', () => {
+          if (opts.pin !== undefined && (sock as tls.TLSSocket).getPeerCertificate().fingerprint256 !== opts.pin) {
+            r.destroy(new Error('certificate does not match the pinned one'));
+          }
+        });
+      });
+      r.end(data);
+    });
+
+  const pairWith = async (code: string, pin?: string) => {
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const fp = await new Promise<string>((resolve, reject) => {
+      const s = tls.connect({ host: '127.0.0.1', port, rejectUnauthorized: false }, () => {
+        const f = s.getPeerCertificate().fingerprint256;
+        s.end();
+        resolve(f);
+      });
+      s.on('error', reject);
+    });
+    const res = await req('POST', '/v1/pair', { pin, body: { deviceName: 'PC2', nonce, proof: hmac(code, `pair|${nonce}|${fp}`) } });
+    return { res, nonce, fp };
+  };
+
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gw-'));
+    db = new DatabaseManager(path.join(dir, 't.db'));
+    await db.initialize();
+    const auth = new AuthService(db);
+    for (const [u, role] of [['rec', 'Receptionist'], ['doc', 'Dentist'], ['adm', 'Administrator']] as const) {
+      const r: any = await auth.createUser({ username: u, password: 'password123', firstName: u, lastName: 'Sample', role } as any);
+      if (role === 'Dentist') dentistId = r.data.id;
+    }
+    gw = new BookingGateway({ db, auth, appointments: new AppointmentService(db), patients: new PatientService(db), certDir: path.join(dir, 'cert') });
+    port = await gw.start(0, '127.0.0.1');
+  }, 60000);
+
+  afterAll(async () => {
+    await gw.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('plain HTTP is not served', async () => {
+    await expect(
+      new Promise((resolve, reject) => {
+        const r = http.request({ host: '127.0.0.1', port, path: '/v1/dentists', method: 'GET' }, (res) => resolve(res.statusCode));
+        r.on('error', reject);
+        r.setTimeout(3000, () => reject(new Error('timeout')));
+        r.end();
+      })
+    ).rejects.toBeDefined();
+  });
+
+  test('nothing works before pairing', async () => {
+    expect((await req('GET', '/v1/dentists')).status).toBe(401);
+    expect((await req('GET', '/v1/appointments?from=2026-01-01&to=2026-01-02', { token: 'x'.repeat(43) })).status).toBe(401);
+    expect((await req('POST', '/v1/pair', { body: { nonce: 'n'.repeat(20), proof: 'x' } })).status).toBe(403); // not open
+  });
+
+  test('pairing: a wrong code fails, five wrong tries close pairing', async () => {
+    const { code } = gw.openPairing();
+    const wrong = code === '00000000' ? '11111111' : '00000000';
+    for (let i = 0; i < 5; i++) expect((await pairWith(wrong)).res.status).toBe(403);
+    expect((await pairWith(code)).res.status).toBe(403); // closed after too many tries
+  });
+
+  test('pairing: a man in the middle with another certificate cannot complete it', async () => {
+    const { code } = gw.openPairing();
+    // The client believes the host fingerprint is something else (a different certificate in the path).
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const res = await req('POST', '/v1/pair', { body: { deviceName: 'PC2', nonce, proof: hmac(code, `pair|${nonce}|AA:BB:CC`) } });
+    expect(res.status).toBe(403);
+    expect(gw.listDevices().length).toBe(0);
+  });
+
+  test('pairing with the right code works once, and the host proves the code too', async () => {
+    const { code } = gw.openPairing();
+    const { res, nonce, fp } = await pairWith(code, gw.fingerprint);
+    expect(res.status).toBe(200);
+    hostPem = fs.readFileSync(path.join(dir, 'cert', 'gateway-cert.pem'), 'utf8');
+    expect(res.json.hostProof).toBe(hmac(code, `host|${nonce}|${fp}`));
+    deviceToken = res.json.deviceToken;
+    expect((await pairWith(code)).res.status).toBe(403); // one-time
+    // the stored token is hashed
+    const stored = db.executeQuery<any>('SELECT token_hash FROM paired_devices')[0].token_hash;
+    expect(stored).not.toBe(deviceToken);
+  });
+
+  test('a client pinned to another certificate refuses to talk', async () => {
+    // the right certificate is accepted...
+    expect((await req('GET', '/v1/dentists', { token: deviceToken, pinPem: hostPem })).status).toBe(401); // reached the host (no login yet)
+    // ...a different certificate in the path is not
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const other = require('selfsigned').generate([{ name: 'commonName', value: 'attacker' }], { days: 30, keySize: 2048 });
+    await expect(req('GET', '/v1/dentists', { token: deviceToken, pinPem: other.cert })).rejects.toBeDefined();
+  });
+
+  test('staff sign in over the paired device; wrong passwords lock the device out', async () => {
+    for (const u of ['rec', 'doc', 'adm']) {
+      const r = await req('POST', '/v1/login', { token: deviceToken, body: { username: u, password: 'password123' } });
+      expect(r.status).toBe(200);
+      sessions[u] = r.json.session;
+    }
+    for (let i = 0; i < 5; i++) expect((await req('POST', '/v1/login', { token: deviceToken, body: { username: 'rec', password: 'bad' } })).status).toBe(401);
+    expect((await req('POST', '/v1/login', { token: deviceToken, body: { username: 'rec', password: 'password123' } })).status).toBe(429);
+  });
+
+  let apptId = '';
+  test('reception books a new patient with intake; the booking is stored', async () => {
+    const start = new Date(Date.now() + 86_400_000).toISOString();
+    const r = await req('POST', '/v1/appointments', {
+      token: deviceToken,
+      session: sessions.rec,
+      body: {
+        dentistId,
+        startTime: start,
+        duration: 30,
+        appointmentType: 'Consultation',
+        reason: 'ألم في الضرس السفلي',
+        newPatient: { firstName: 'سامي', lastName: 'نموذج', dateOfBirth: '1990-05-17', phone: '01000000000', address: 'القاهرة، حي النموذج' },
+      },
+    });
+    expect(r.status).toBe(201);
+    apptId = r.json.id;
+  });
+
+  test('the doctor sees the booking and the intake on the second computer; reason is not a diagnosis', async () => {
+    const day = new Date();
+    const list = await req('GET', `/v1/appointments?from=${day.toISOString()}&to=${new Date(+day + 3 * 86_400_000).toISOString()}`, { token: deviceToken, session: sessions.doc });
+    expect(list.status).toBe(200);
+    expect(list.json.length).toBe(1);
+    const d = await req('GET', `/v1/appointments/${apptId}`, { token: deviceToken, session: sessions.doc });
+    expect(d.status).toBe(200);
+    expect(d.json.reason).toBe('ألم في الضرس السفلي');
+    expect(d.json.patient).toMatchObject({ firstName: 'سامي', lastName: 'نموذج', dateOfBirth: '1990-05-17', address: 'القاهرة، حي النموذج', phone: '01000000000' });
+    expect(d.json.patient).toHaveProperty('allergies');
+    const keys = JSON.stringify(d.json);
+    for (const forbidden of ['diagnos', 'invoice', 'balance', 'password', 'clinicalNote', 'chart']) expect(keys.toLowerCase()).not.toContain(forbidden.toLowerCase());
+  });
+
+  test('reception sees the booking and basic intake but not the medical lists', async () => {
+    const d = await req('GET', `/v1/appointments/${apptId}`, { token: deviceToken, session: sessions.rec });
+    expect(d.status).toBe(200);
+    expect(d.json.patient.address).toBe('القاهرة، حي النموذج');
+    expect(d.json.patient).not.toHaveProperty('allergies');
+    expect(d.json.patient).not.toHaveProperty('medicalConditions');
+  });
+
+  test('the doctor cannot book or cancel; reception can cancel', async () => {
+    const body = { dentistId, startTime: new Date(Date.now() + 2 * 86_400_000).toISOString(), duration: 30, appointmentType: 'Checkup', patientId: 'x' };
+    expect((await req('POST', '/v1/appointments', { token: deviceToken, session: sessions.doc, body })).status).toBe(403);
+    expect((await req('POST', `/v1/appointments/${apptId}/cancel`, { token: deviceToken, session: sessions.doc, body: { reason: 'x' } })).status).toBe(403);
+    expect((await req('POST', `/v1/appointments/${apptId}/cancel`, { token: deviceToken, session: sessions.rec, body: { reason: 'المريض اعتذر' } })).status).toBe(200);
+  });
+
+  test('no other part of the app is reachable: billing, inventory, users, backup, generic IPC all 404', async () => {
+    for (const p of ['/v1/invoices', '/v1/inventory', '/v1/users', '/v1/backup', '/ipc/inventory:search', '/v1/patients', '/v1/diagnoses', '/']) {
+      const r = await req('GET', p, { token: deviceToken, session: sessions.adm });
+      expect({ p, status: r.status }).toEqual({ p, status: 404 });
+    }
+  });
+
+  test('a session cannot be used without its device, and bad input is refused', async () => {
+    expect((await req('GET', '/v1/dentists', { session: sessions.doc })).status).toBe(401);
+    expect((await req('GET', '/v1/appointments?from=2026-01-01&to=2027-12-31', { token: deviceToken, session: sessions.doc })).status).toBe(400);
+    expect((await req('POST', '/v1/appointments', { token: deviceToken, session: sessions.rec, raw: 'x'.repeat(40_000) })).status).toBe(413);
+    expect((await req('POST', '/v1/appointments', { token: deviceToken, session: sessions.rec, body: { dentistId: 'nope' } })).status).toBe(400);
+  });
+
+  test('revoking the device cuts it off immediately', async () => {
+    const id = gw.listDevices()[0].id;
+    gw.revokeDevice(id);
+    expect((await req('GET', '/v1/dentists', { token: deviceToken, session: sessions.doc })).status).toBe(401);
+  });
+});

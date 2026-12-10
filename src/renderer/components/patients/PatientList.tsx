@@ -17,10 +17,11 @@ import {
   CircularProgress,
   Alert,
 } from '@mui/material';
-import { Add, Edit, Visibility, Search } from '@mui/icons-material';
+import { Add, Edit, Visibility, Search, CloudUpload } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { formatArabicDate } from '../../utils/format';
 import { PatientForm } from './PatientForm';
+import { PatientImportDialog } from './PatientImportDialog';
 import { PatientDetail } from './PatientDetail';
 import { G } from '../../theme/green';
 
@@ -47,6 +48,7 @@ export const PatientList: React.FC = () => {
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [showForm, setShowForm] = useState(false);
   const [showDetail, setShowDetail] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
 
   useEffect(() => {
@@ -147,14 +149,23 @@ export const PatientList: React.FC = () => {
             {patients.length} مريض مسجل في العيادة
           </Typography>
         </Box>
-        <Button
-          variant="contained"
-          startIcon={<Add fontSize="small" />}
-          onClick={handleAddPatient}
-          sx={{ marginInlineStart: 'auto', bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
-        >
-          مريض جديد
-        </Button>
+        <Box sx={{ marginInlineStart: 'auto', display: 'flex', gap: 1 }}>
+          <Button
+            variant="outlined"
+            startIcon={<CloudUpload fontSize="small" />}
+            onClick={() => setShowImport(true)}
+          >
+            استيراد من ملف
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<Add fontSize="small" />}
+            onClick={handleAddPatient}
+            sx={{ bgcolor: G.brand700, '&:hover': { bgcolor: G.brand800 } }}
+          >
+            مريض جديد
+          </Button>
+        </Box>
       </Box>
 
       {error && (
@@ -273,6 +284,14 @@ export const PatientList: React.FC = () => {
           />
         </Paper>
       )}
+
+      <PatientImportDialog
+        open={showImport}
+        onClose={(imported) => {
+          setShowImport(false);
+          if (imported) loadPatients();
+        }}
+      />
     </Box>
   );
 };

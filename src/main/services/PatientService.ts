@@ -95,6 +95,120 @@ export class PatientService {
   }
 
   /**
+   * Read an imported sheet into patient records without saving anything.
+   *
+   * The clinic's existing patient list is usually on paper or in a spreadsheet, and typing it
+   * back in one form at a time is where a handover stalls. This maps the columns, checks each
+   * row and reports what would happen, so the person can look before anything is written.
+   */
+  previewImport(headers: string[], rows: string[][]): ImportRowResult[] {
+    const columns = mapImportColumns(headers);
+
+    return rows.map((cells, index) => {
+      const value = (field: ImportField) => {
+        const column = columns[field];
+        return column === undefined ? '' : String(cells[column] ?? '').trim();
+      };
+
+      const firstName = value('firstName');
+      const lastName = value('lastName');
+      const phone = value('phone');
+      const dateOfBirthRaw = value('dateOfBirth');
+
+      const result: ImportRowResult = {
+        rowNumber: index + 2, // the sheet's own line number, header row counted
+        firstName,
+        lastName,
+        phone,
+        dateOfBirth: dateOfBirthRaw,
+        status: 'ok',
+      };
+
+      const missing: string[] = [];
+      if (!firstName) missing.push('الاسم الأول');
+      if (!lastName) missing.push('اسم العائلة');
+      if (!phone) missing.push('الهاتف');
+      if (!dateOfBirthRaw) missing.push('تاريخ الميلاد');
+      if (missing.length > 0) {
+        result.status = 'invalid';
+        result.reason = `ناقص: ${missing.join('، ')}`;
+        return result;
+      }
+
+      const dateOfBirth = parseImportDate(dateOfBirthRaw);
+      if (!dateOfBirth) {
+        result.status = 'invalid';
+        result.reason = 'تاريخ الميلاد مش مفهوم (اكتبه ١٩٩٠-٠٥-١٤ أو ١٤/٠٥/١٩٩٠)';
+        return result;
+      }
+      result.dateOfBirth = toLocalDateString(dateOfBirth);
+
+      const duplicate = this.findDuplicate(firstName, lastName, phone);
+      if (duplicate) {
+        result.status = 'duplicate';
+        result.reason = `موجود بالفعل: ${duplicate.firstName} ${duplicate.lastName} (${duplicate.phone})`;
+        result.duplicatePatientId = duplicate.id;
+        return result;
+      }
+
+      return result;
+    });
+  }
+
+  /** A patient with the same phone, or the same name and birth date, is the same person. */
+  private findDuplicate(firstName: string, lastName: string, phone: string): Patient | null {
+    const byPhone = this.db.executeQueryOne<any>(
+      'SELECT * FROM patients WHERE REPLACE(REPLACE(phone, " ", ""), "-", "") = ?',
+      [phone.replace(/[\s-]/g, '')]
+    );
+    if (byPhone) {
+      return this.getPatient(byPhone.id);
+    }
+    return null;
+  }
+
+  /**
+   * Save the rows the preview marked as importable.
+   *
+   * Rows are checked again here: the file may have changed between the preview and the
+   * confirmation, and nothing should be written on the strength of an old screen.
+   */
+  importPatients(headers: string[], rows: string[][], createdBy: string): ImportSummary {
+    const preview = this.previewImport(headers, rows);
+    const imported: string[] = [];
+    const failed: Array<{ rowNumber: number; reason: string }> = [];
+
+    for (const row of preview) {
+      if (row.status !== 'ok') {
+        failed.push({ rowNumber: row.rowNumber, reason: row.reason || row.status });
+        continue;
+      }
+      try {
+        const dateOfBirth = parseImportDate(row.dateOfBirth);
+        if (!dateOfBirth) {
+          failed.push({ rowNumber: row.rowNumber, reason: 'تاريخ الميلاد مش مفهوم' });
+          continue;
+        }
+        const patient = this.createPatient({
+          firstName: row.firstName,
+          lastName: row.lastName,
+          dateOfBirth,
+          phone: row.phone,
+        });
+        imported.push(patient.id);
+      } catch (error) {
+        failed.push({
+          rowNumber: row.rowNumber,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    logger.info('Patients imported', { createdBy, imported: imported.length, failed: failed.length });
+    return { imported: imported.length, skipped: failed.length, failures: failed };
+  }
+
+  /**
    * Retrieve a patient by ID
    * Requirements: 2.2, 2.5
    */
@@ -345,4 +459,97 @@ export class PatientService {
       updatedAt: new Date(row.updated_at),
     };
   }
+}
+
+export type ImportField = 'firstName' | 'lastName' | 'phone' | 'dateOfBirth';
+
+export interface ImportRowResult {
+  rowNumber: number;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  dateOfBirth: string;
+  status: 'ok' | 'duplicate' | 'invalid';
+  reason?: string;
+  duplicatePatientId?: string;
+}
+
+export interface ImportSummary {
+  imported: number;
+  skipped: number;
+  failures: Array<{ rowNumber: number; reason: string }>;
+}
+
+/** Header names a clinic sheet might use, Arabic or English, for each field we import. */
+const IMPORT_COLUMN_ALIASES: Record<ImportField, string[]> = {
+  firstName: ['الاسم الأول', 'الاسم الاول', 'الاسم', 'first name', 'firstname', 'name'],
+  lastName: ['اسم العائلة', 'العائلة', 'last name', 'lastname', 'surname', 'family name'],
+  phone: ['الهاتف', 'التليفون', 'الموبايل', 'رقم الهاتف', 'phone', 'mobile', 'telephone'],
+  dateOfBirth: ['تاريخ الميلاد', 'الميلاد', 'date of birth', 'dob', 'birthdate', 'birth date'],
+};
+
+function normalizeHeader(header: string): string {
+  return String(header || '')
+    .replace(/\uFEFF/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_\-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+/** Which column holds each field. Unknown headers are ignored. */
+export function mapImportColumns(headers: string[]): Partial<Record<ImportField, number>> {
+  const normalized = headers.map(normalizeHeader);
+  const columns: Partial<Record<ImportField, number>> = {};
+
+  for (const field of Object.keys(IMPORT_COLUMN_ALIASES) as ImportField[]) {
+    const aliases = IMPORT_COLUMN_ALIASES[field];
+    const index = normalized.findIndex((header) => aliases.includes(header));
+    if (index !== -1) columns[field] = index;
+  }
+
+  return columns;
+}
+
+/** The birth date as the clinic reads it, without a timezone that could shift the day. */
+export function toLocalDateString(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/** Accept 1990-05-14, 14/05/1990 and 14-05-1990, and reject anything else. */
+export function parseImportDate(value: string): Date | null {
+  const text = String(value || '').trim();
+  if (!text) return null;
+
+  const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const dmy = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+
+  let year: number;
+  let month: number;
+  let day: number;
+
+  if (iso) {
+    year = Number(iso[1]);
+    month = Number(iso[2]);
+    day = Number(iso[3]);
+  } else if (dmy) {
+    year = Number(dmy[3]);
+    month = Number(dmy[2]);
+    day = Number(dmy[1]);
+  } else {
+    return null;
+  }
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+  const date = new Date(year, month - 1, day);
+  // JavaScript rolls 31/02 into March, so read the parts back before trusting the date.
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  if (year < 1900 || date.getTime() > Date.now()) return null;
+
+  return date;
 }

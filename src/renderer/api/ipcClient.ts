@@ -138,6 +138,14 @@ export class IpcClient {
     return this.invoke('patients:get', patientId);
   }
 
+  async previewPatientImport(headers: string[], rows: string[][]) {
+    return this.invoke('patients:importPreview', headers, rows);
+  }
+
+  async importPatients(headers: string[], rows: string[][], createdBy: string) {
+    return this.invoke('patients:importCommit', headers, rows, createdBy);
+  }
+
   async updatePatient(patientId: string, patientData: any) {
     return this.invoke('patients:update', patientId, patientData);
   }

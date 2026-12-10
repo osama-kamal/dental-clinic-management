@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, IpcMain } from 'electron';
 import { DatabaseManager } from '../../database/DatabaseManager';
 import { AuthService } from '../services/AuthService';
-import { PatientService } from '../services/PatientService';
+import { PatientService, mapImportColumns } from '../services/PatientService';
 import { AppointmentService } from '../services/AppointmentService';
 import { TreatmentService } from '../services/TreatmentService';
 import { DiagnosisService } from '../services/DiagnosisService';
@@ -151,6 +151,29 @@ export function setupIpcHandlers(
       return authService.setUserActive(userId, isActive, actorId);
     } catch (error) {
       logger.error('Set user active failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  // ==================== Patient import ====================
+
+  ipcMain.handle('patients:importPreview', async (event, headers: string[], rows: string[][]) => {
+    try {
+      return {
+        success: true,
+        data: { rows: patientService.previewImport(headers, rows), columns: mapImportColumns(headers) },
+      };
+    } catch (error) {
+      logger.error('Patient import preview failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('patients:importCommit', async (event, headers: string[], rows: string[][], createdBy: string) => {
+    try {
+      return { success: true, data: patientService.importPatients(headers, rows, createdBy) };
+    } catch (error) {
+      logger.error('Patient import failed', { error });
       return { success: false, error: String(error) };
     }
   });

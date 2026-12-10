@@ -1,29 +1,55 @@
 # Dental Clinic Management
 
-An offline-first desktop app for running a dental clinic: patients, appointments, treatment planning with a tooth chart, billing, inventory and reports. The same code also builds as a browser demo.
+> برنامج سطح مكتب لإدارة عيادة أسنان، بيشتغل من غير إنترنت، وكل بيانات العيادة محفوظة على جهازك.
+>
+> [القسم العربي تحت](#بالعربية)
 
-**Live demo:** <https://dental-clinic-demo-ten.vercel.app/>
+An offline desktop app for running a dental clinic: patients, appointments, an interactive odontogram, treatment plans, billing, inventory and reports. Arabic-first interface (RTL), data in a local SQLite file.
 
-## Project Overview
+![Dashboard](docs/screenshots/ar-dashboard.png)
 
-The app is built with Electron, React and TypeScript. All data stays on the clinic's computer in a local SQLite database file (through sql.js), so it works without a network connection.
+## What it does
 
-The `web-demo` branch adds a browser build of the same app. The main-process services run inside the page, and the database file is kept in your own browser's IndexedDB. That is what the live demo runs. Nothing you enter in the demo leaves your browser.
+One program for the clinic's daily work: patient records with medical history and allergy warnings, appointments on a day, week and month calendar, an interactive tooth chart, treatment plans with cost estimates, invoices and payments, stock, and reports. The interface is Arabic and right-to-left throughout, and the data stays on the clinic's computer, so the app works with no network connection.
 
-Status: working application with an automated test suite. It is a portfolio project and has not been used in a real clinic. Installers are not published, you build them yourself (see below).
+## Screenshots
+
+| Sign in | Dashboard |
+| --- | --- |
+| ![Sign in](docs/screenshots/ar-signin.png) | ![Dashboard](docs/screenshots/ar-dashboard.png) |
+
+| Patient file | Dental chart |
+| --- | --- |
+| ![Patient file](docs/screenshots/ar-patient-file.png) | ![Dental chart](docs/screenshots/ar-dental-chart.png) |
+
+| Dental chart as a Receptionist (read-only) |
+| --- |
+| ![Read-only chart](docs/screenshots/ar-chart-readonly.png) |
+
+## Roles and permissions
+
+| Role | What they can do |
+| --- | --- |
+| Administrator | Everything: patients, appointments, treatments and the dental chart, billing, inventory, reports |
+| Dentist | Full patient records and clinical notes, appointments, and the dental chart with editing and saving. No billing |
+| Receptionist | Patients (basic details), appointments, and billing and payments. The dental chart is read-only |
+
+Each role sees only the sections its permissions allow in the sidebar, and the permissions are checked again in the service layer, not just in the UI.
 
 ## Features
 
-- **Patients:** records with medical history, allergy warnings, clinical notes and document attachments (JPEG, PNG, PDF).
-- **Appointments:** day, week and month calendar, conflict detection and status colors. In-app reminders for appointments about 24 hours ahead.
-- **Treatment planning:** interactive 32-tooth chart (universal numbering), treatment templates, cost estimates and status tracking.
-- **Billing:** invoices from completed treatments, payments (cash, credit card, debit card, check, insurance), discounts that need authorization depending on the amount, and PDF export.
-- **Inventory:** stock levels, low-stock warnings, transaction history and stock adjustments.
-- **Reports:** dashboard KPIs, daily appointments, revenue, patient visit history and inventory reports, with PDF and CSV export.
-- **Accounts and roles:** Administrator, Dentist and Receptionist roles with permissions, bcrypt password hashing and a 30-minute session timeout.
-- **Backups:** automatic daily backup at 02:00 in the desktop app, keeping the last 30 backups, and a database integrity check.
+- **Patient records:** personal details, medical history, allergies and current medications, emergency contact, clinical notes, and image and PDF attachments.
+- **Appointments:** day, week and month calendar, conflict detection, colour-coded statuses, and reminders for upcoming appointments.
+- **Dental chart (odontogram):** 32 teeth in FDI numbering, per-tooth condition (healthy, crown, filling, missing, implant) and affected surfaces, a docked tooth editor, explicit save with a revision number so one dentist cannot overwrite another's edit, and a read-only view for reception.
+- **Treatment plans:** treatment templates with prices, cost estimates, and status tracking per treatment.
+- **Billing:** invoices from completed treatments, payments (cash, card, cheque, insurance), discounts that need authorization above a threshold, and PDF export.
+- **Inventory:** stock levels, low-stock warnings, movement history, and stock adjustments.
+- **Reports:** dashboard KPIs, daily appointments, revenue, patient visit history, and inventory reports, with PDF and CSV export.
+- **Arabic and RTL:** the whole interface is right-to-left with system Arabic fonts and no web fonts, because the app runs offline.
+- **Accounts and sessions:** bcrypt password hashing, and a session that expires after 30 minutes idle.
+- **Backups:** an automatic daily backup at 02:00, the last 30 kept, plus a database integrity check.
 
-## Tech Stack
+## Tech stack
 
 | Layer | Technology |
 | --- | --- |
@@ -32,108 +58,83 @@ Status: working application with an automated test suite. It is a portfolio proj
 | UI | React 18, Material UI, MUI date pickers |
 | Database | SQLite through sql.js (WebAssembly) |
 | PDF | pdfkit |
-| Auth | bcrypt (bcryptjs in the browser build) |
+| Auth | bcrypt |
 | Build | Vite, electron-builder |
-| Tests | Jest, Testing Library, fast-check (property-based tests) |
+| Tests | Jest, Testing Library, fast-check |
 
-## Architecture
-
-```
-Electron app (desktop)                       Browser demo (web-demo branch)
------------------------                      ------------------------------
-Renderer: React UI  (src/renderer)           Same React UI
-      | IPC                                        | calls the same handlers in the page
-      v                                            v
-Main process (src/main)                      src/web/bootstrap.ts
-  ipc/ipcHandlers.ts                           shims: electron, fs, crypto
-  services/ Auth, Patient, Appointment,        seeds made-up sample data
-            Treatment, Billing, Inventory,
-            ClinicalNotes, Report
-      |                                            |
-      v                                            v
-DatabaseManager (sql.js) --> clinic.db       DatabaseManager (sql.js) --> IndexedDB
-  in the app's user-data folder                (private to each visitor's browser)
-```
+The renderer never touches the database: it calls the main process over IPC, and the services hold the business rules (appointment conflicts, discount authorization, stock rules, chart revisions). Data lives in one local SQLite file, written after each change.
 
 ```
 src/
   main/        Electron main process: IPC handlers, services, auth middleware
-  renderer/    React UI: components for each module
-  database/    DatabaseManager: schema, migrations, backups
-  shared/      Types used by both sides
-  web/         Browser demo entry, shims and IndexedDB persistence (web-demo branch)
+  renderer/    React UI, one folder per module
+  database/    schema, migrations, backups
+  shared/      types shared by both sides
+  web/         browser build of the same app
 ```
 
-- The renderer never touches the database. It calls the main process through IPC, and the services hold the business rules (conflict checks, discount authorization, stock rules).
-- Role permissions are checked in `authMiddleware`.
-- sql.js runs SQLite in memory and writes the database file after changes. The browser demo reuses the same services and swaps in small browser versions of the Node modules.
+## Install and run
 
-## Screenshots
-
-Taken from the live demo (made-up sample data).
-
-| Dashboard | Patients |
-| --- | --- |
-| ![Dashboard](docs/screenshots/dashboard.jpg) | ![Patients](docs/screenshots/patients.jpg) |
-
-| Appointments | Billing |
-| --- | --- |
-| ![Appointments](docs/screenshots/appointments.jpg) | ![Billing](docs/screenshots/billing.jpg) |
-
-| Inventory |
-| --- |
-| ![Inventory](docs/screenshots/inventory.jpg) |
-
-| Mobile dashboard | Mobile patients |
-| --- | --- |
-| <img src="docs/screenshots/mobile-dashboard.jpg" width="240" alt="Mobile dashboard"> | <img src="docs/screenshots/mobile-patients.jpg" width="240" alt="Mobile patients"> |
-
-## Live Demo
-
-<https://dental-clinic-demo-ten.vercel.app/>
-
-Click "Try the demo as admin". The demo is a browser version with made-up data. Everything is stored in your own browser, so each visitor has a private copy, and clearing site data resets it. It runs on Vercel's free tier from the `web-demo` branch.
-
-Differences from the desktop app: no automatic file backups, and data lives in IndexedDB instead of a file in the app's user-data folder.
-
-## Installation & Setup
-
-Requirements: a current Node.js LTS and npm. Electron is installed by `npm install`.
+Requirements: Node.js LTS and npm.
 
 ```bash
 git clone https://github.com/osama-kamal/dental-clinic-management.git
 cd dental-clinic-management
 npm install
-npm run dev        # renderer, main-process watcher and Electron together
+npm run build
+npm start
+```
+
+For development with hot reload:
+
+```bash
+npm run dev
 ```
 
 Other commands:
 
 ```bash
-npm test                 # Jest and property-based tests
+npm test              # Jest + property-based tests
 npm run lint
-npm run build            # build renderer and main process
-npm run package:win      # also package:mac, package:linux (electron-builder, output in release/)
+npm run package:win   # or package:mac / package:linux, output in release/
 ```
 
-On first run the app creates a default Administrator account if no users exist (see `src/main/main.ts`). Sign in, then change that password right away.
+On first run the app creates a default Administrator account if no users exist: username `admin`, password `admin123`. Change that password after the first sign-in.
 
-### Run the browser demo locally
+One honest note: there is no user-management screen yet, so adding a dentist or receptionist account is done through `auth:createUser` in the IPC layer.
 
-This build is on the `web-demo` branch.
+## Data and backups
 
-```bash
-git checkout web-demo
-npm install
-npm run build:web        # output in dist/web
-```
-
-The hosted demo uses `npm run build:web && cp dist/web/web.html dist/web/index.html` as the build command, with `dist/web` as the output directory and `npm ci --ignore-scripts` as the install command.
-
-## Environment Variables
-
-None are required. The app has no `.env` file and no API keys. The code only reads `NODE_ENV` (set by the build scripts). The database and backup folders come from Electron's user-data path.
+The database lives in Electron's user-data folder (`database/clinic.db`), with backups in `backups/` beside it. The app needs no internet connection, no API keys and no `.env` file.
 
 ## License
 
 MIT, see `LICENSE.txt`.
+
+---
+
+## بالعربية
+
+برنامج واحد بيمل شغل العيادة اليومي كله: ملفات المرضى وتاريخهم الطبي والحساسية، المواعيد في تقويم يومي وأسبوعي وشهري، مخطط الأسنان التفاعلي، خطط العلاج وتكاليفها، الفواتير والمدفوعات، المخزون، والتقارير. الواجهة عربية بالكامل ومن اليمين للشمال، والبيانات محفوظة في قاعدة SQLite على جهاز العيادة، فالبرنامج بيشتغل من غير إنترنت.
+
+### الأدوار
+
+| الدور | بيقدر يعمل إيه |
+| --- | --- |
+| مدير النظام | كل حاجة: المرضى والمواعيد والعلاجات ومخطط الأسنان والفواتير والمخزون والتقارير |
+| طبيب أسنان | ملفات المرضى كاملة والملاحظات الإكلينيكية والمواعيد ومخطط الأسنان بالتعديل والحفظ، ومن غير فواتير |
+| موظف استقبال | المرضى ببياناتهم الأساسية والمواعيد والفواتير والمدفوعات، ومخطط الأسنان للعرض فقط |
+
+### المميزات
+
+- تسجيل كامل لبيانات المرضى، مع التاريخ المرضي والحساسية والأدوية وجهة اتصال للطوارئ والمرفقات.
+- تقويم مواعيد يومي وأسبوعي وشهري، مع كشف التعارض وحالات ملونة وتنبيه للمواعيد القريبة.
+- مخطط أسنان تفاعلي بترقيم FDI، وحالة لكل سن وأسطح مصابة، وحفظ يدوي بمراجعة، وقراءة فقط للاستقبال.
+- خطط علاج بأسعار وتقدير تكلفة، وفواتير ومدفوعات مع تصدير PDF.
+- مخزون بأرصدة وتنبيهات حد أدنى وسجل حركة، وتقارير مع تصدير PDF و CSV.
+- واجهة عربية من اليمين للشمال بخطوط النظام، من غير خطوط ويب لأن البرنامج شغال أوفلاين.
+- نسخة احتياطية يومية تلقائية، والاحتفاظ بآخر 30 نسخة، وفحص لسلامة قاعدة البيانات.
+
+### التشغيل
+
+التقنيات والأوامر التفصيلية في قسمي Tech stack و Install and run فوق. أول تشغيل البرنامج بينشئ حساب مدير النظام الافتراضي باسم `admin` وكلمة مرور `admin123`، وغيّرها بعد أول دخول. مفيش شاشة لإدارة المستخدمين لحد الآن، فإضافة طبيب أو موظف استقبال بتتعمل عن طريق `auth:createUser` في طبقة الـ IPC.

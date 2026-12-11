@@ -568,6 +568,10 @@ export class IpcClient {
     return mapData(await this.invoke('inventory:getTransactionHistory', itemId), transactionToUi);
   }
 
+  async duplicateTreatmentLinks() {
+    return this.invoke('billing:duplicateTreatmentLinks');
+  }
+
   async listTreatmentMaterials() {
     return this.invoke('inventory:listTreatmentDefaults');
   }

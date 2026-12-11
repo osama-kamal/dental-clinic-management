@@ -390,7 +390,9 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                 <TableRow>
                   <TableCell colSpan={5} align="center">
                     <Typography color="text.secondary">
-                      لم تُضف بنود. اختر زيارة فيها علاجات مسجلة، أو اختر علاجاً من خطة المريض.
+                      {canReadPlans
+                        ? 'لم تُضف بنود. اختر زيارة فيها علاجات مسجلة، أو اختر علاجاً من خطة المريض.'
+                        : 'مفيش علاجات مسجلة في الزيارة دي. سجّلها من شاشة الطبيب الأول، وبعدها تظهر هنا كبند.'}
                     </Typography>
                   </TableCell>
                 </TableRow>

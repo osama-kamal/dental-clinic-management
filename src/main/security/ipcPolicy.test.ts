@@ -502,6 +502,13 @@ describe('IPC session and role enforcement (real database, real handlers)', () =
         ['dup-line', forged.data.id, treatmentId, 'تكرار', 1, 450, 450]
       )
     ).toThrow();
+    // A database that predates the index, or where it was skipped for old duplicates, is still
+    // protected by the service's own check inside the transaction.
+    db.executeUpdate('DROP INDEX IF EXISTS idx_invoice_items_treatment');
+    const withoutIndex = await call(RECEPTION, 'billing:createInvoice', {
+      patientId, treatmentIds: [treatmentId], taxRate: 0,
+    }, ids.rec);
+    expect(withoutIndex.success).toBe(false);
   });
 
   test('first-run setup works only on an empty database', async () => {

@@ -840,6 +840,42 @@ export function setupIpcHandlers(
     }
   });
 
+  // On a database that already had two invoices billing one treatment, the one-per-treatment index
+  // is skipped so startup keeps working. Nothing is rewritten; this lists them for the administrator
+  // to look at and settle.
+  ipcMain.handle('billing:duplicateTreatmentLinks', async () => {
+    try {
+      const rows = dbManager.executeQuery<any>(
+        `SELECT ii.treatment_id, ii.invoice_id, i.invoice_number, i.status, ii.total_price, ii.description,
+                t.code, t.tooth_number, i.created_at
+           FROM invoice_items ii
+           JOIN invoices i ON i.id = ii.invoice_id
+           LEFT JOIN treatments t ON t.id = ii.treatment_id
+          WHERE ii.treatment_id IN (
+            SELECT treatment_id FROM invoice_items GROUP BY treatment_id HAVING COUNT(*) > 1
+          )
+          ORDER BY ii.treatment_id, i.created_at`
+      );
+      return {
+        success: true,
+        data: rows.map((row) => ({
+          treatmentId: row.treatment_id,
+          code: row.code ?? null,
+          description: row.description,
+          toothNumber: row.tooth_number ?? null,
+          invoiceId: row.invoice_id,
+          invoiceNumber: row.invoice_number,
+          invoiceStatus: row.status,
+          totalPrice: row.total_price,
+          createdAt: row.created_at,
+        })),
+      };
+    } catch (error) {
+      logger.error('List duplicate treatment links failed', { error });
+      return { success: false, error: String(error) };
+    }
+  });
+
   // ==================== Inventory Handlers ====================
   // What a treatment type normally uses. Administrator-only: this is configuration, not a
   // reception task, and it is what makes a recorded treatment move stock without a stock screen.

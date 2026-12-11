@@ -86,6 +86,8 @@ export const REQUIRED: Record<string, string> = {
   'billing:applyDiscount': 'invoices:update',
   'billing:cancelInvoice': 'invoices:delete',
   'billing:reversePayment': 'invoices:delete',
+  // a read-only list of treatments that sit on more than one invoice in an old database
+  'billing:duplicateTreatmentLinks': ADMIN_ONLY,
   // serving the second computer: pairing and device control stay with the administrator
   'gateway:status': ADMIN_ONLY,
   'gateway:setEnabled': ADMIN_ONLY,

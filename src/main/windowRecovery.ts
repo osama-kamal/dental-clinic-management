@@ -1,4 +1,6 @@
 import { BrowserWindow, dialog } from 'electron';
+import fs from 'fs';
+import path from 'path';
 import { logger } from './utils/logger';
 
 /**
@@ -153,4 +155,52 @@ export function watchWindow(win: BrowserWindow, label: string): () => void {
     win.off('responsive', onResponsive);
     win.webContents.off('render-process-gone', onGone as any);
   };
+}
+
+/** Development-only: drive a real renderer hang so the recovery above can be seen on a real desktop. */
+export function applySimulation(win: BrowserWindow, args: string[]): void {
+  const hang = args.find((arg) => arg.startsWith('--simulate-hang='));
+  if (!hang) return;
+  const seconds = Number(hang.split('=')[1]) || 0;
+  const outDir = process.env.TEMP || process.env.TMP || '/tmp';
+  let hung = false;
+  let shot = 0;
+
+  const capture = (tag: string) => {
+    shot += 1;
+    const file = path.join(outDir, `hangprobe-${shot}-${tag}.png`);
+    win.webContents
+      .capturePage()
+      .then((image) => {
+        fs.writeFileSync(file, image.toPNG());
+        logger.info('Hang probe screenshot written', { file, shot, tag });
+      })
+      .catch((error) => logger.warn('Hang probe screenshot failed', { shot, tag, error: String(error) }));
+  };
+
+  win.webContents.on('did-finish-load', () => {
+    if (hung) return;
+    hung = true;
+    setTimeout(() => {
+      logger.warn('Hang probe: blocking the renderer', { seconds });
+      win.webContents.executeJavaScript('setTimeout(function () { while (true) {} }, 30)').catch(() => undefined);
+      const bounds = win.getContentBounds();
+      const x = Math.round(bounds.width / 2);
+      const y = Math.round(bounds.height / 2);
+      for (let i = 1; i <= 14; i += 1) {
+        setTimeout(() => {
+          try {
+            win.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+            win.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+            logger.warn('Hang probe: clicked the frozen window', { attempt: i });
+          } catch (error) {
+            logger.warn('Hang probe: click failed', { attempt: i, error: String(error) });
+          }
+        }, i * 2000);
+      }
+      for (let i = 1; i <= 14; i += 1) {
+        setTimeout(() => capture(`t${i * 3}`), i * 3000);
+      }
+    }, seconds * 1000);
+  });
 }

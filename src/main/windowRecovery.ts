@@ -53,6 +53,7 @@ function showNotice(win: BrowserWindow, text: string, background: string): void 
  */
 export function watchWindow(win: BrowserWindow, label: string): () => void {
   let graceTimer: NodeJS.Timeout | null = null;
+  let retryTimer: NodeJS.Timeout | null = null;
   let recovering = false;
   let reloadTimes: number[] = [];
 
@@ -89,11 +90,31 @@ export function watchWindow(win: BrowserWindow, label: string): () => void {
       }
       return;
     }
+    if (reason === 'unresponsive') {
+      // A renderer that has stopped answering cannot process a reload; it just stays frozen.
+      // Kill it instead, and let the render-process-gone path below bring a fresh one up.
+      logger.warn('Replacing the stuck renderer', { label });
+      try {
+        win.webContents.forcefullyCrashRenderer();
+      } catch (error) {
+        logger.warn('Could not replace the stuck renderer', { label, error: String(error) });
+      }
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (!win.isDestroyed() && !recovering) recover('unresponsive-retry');
+      }, 2500);
+      return;
+    }
     reloadTimes.push(now);
     recovering = true;
     clearGrace();
     logger.warn('Reloading a window that stopped responding', { label, reason, reload: reloadTimes.length });
     win.webContents.once('did-finish-load', () => {
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
       showNotice(win, NOTICE_TEXT, '#b45309');
       recovering = false;
     });
@@ -127,6 +148,7 @@ export function watchWindow(win: BrowserWindow, label: string): () => void {
 
   return () => {
     clearGrace();
+    if (retryTimer) clearTimeout(retryTimer);
     win.off('unresponsive', onUnresponsive);
     win.off('responsive', onResponsive);
     win.webContents.off('render-process-gone', onGone as any);

@@ -198,6 +198,165 @@ export class BookingGateway {
     return row.id;
   }
 
+  /**
+   * Administrator work from the second computer: the same configuration and the same read-only
+   * views the main computer shows an administrator, nothing else. Every route here needs an
+   * Administrator session; reception is refused before any of it runs.
+   */
+  private adminRoutes(
+    req: import('http').IncomingMessage,
+    url: URL,
+    route: string,
+    deviceId: string
+  ): ((res: import('http').ServerResponse) => Promise<void>) | null {
+    const settings = route === 'GET /v1/admin/settings' || route === 'PUT /v1/admin/settings';
+    const materials = route === 'GET /v1/admin/materials' || route === 'POST /v1/admin/materials' || route === 'DELETE /v1/admin/materials';
+    const inventory = route === 'GET /v1/admin/inventory' || /^POST \/v1\/admin\/inventory\/[A-Za-z0-9-]{1,64}\/adjust$/.test(route);
+    const invoices = route === 'GET /v1/admin/invoices';
+    const reports = route === 'GET /v1/admin/reports';
+    if (!settings && !materials && !inventory && !invoices && !reports) return null;
+
+    return async (res) => {
+      const user = this.userFrom(req, deviceId, ['Administrator']);
+      const db = this.o.db;
+
+      if (route === 'GET /v1/admin/settings') {
+        const s = this.settings.getSettings();
+        return this.send(res, 200, { name: s.name, currencyCode: s.currencyCode, currencySymbol: s.currencySymbol, taxRate: s.taxRate });
+      }
+      if (route === 'PUT /v1/admin/settings') {
+        const body = await this.readJson(req);
+        const updated = this.settings.updateSettings({
+          name: body.name === undefined ? undefined : this.str(body.name, 120),
+          currencyCode: body.currencyCode === undefined ? undefined : this.str(body.currencyCode, 3),
+          currencySymbol: body.currencySymbol === undefined ? undefined : this.str(body.currencySymbol, 6),
+          taxRate: body.taxRate === undefined ? undefined : Number(body.taxRate),
+        } as any);
+        return this.send(res, 200, { name: updated.name, currencyCode: updated.currencyCode, currencySymbol: updated.currencySymbol, taxRate: updated.taxRate });
+      }
+      if (route === 'GET /v1/admin/materials') {
+        return this.send(res, 200, this.materialDefaults());
+      }
+      if (route === 'POST /v1/admin/materials') {
+        const body = await this.readJson(req);
+        const code = this.str(body.code, 40, true);
+        const itemId = this.str(body.itemId, 64, true);
+        const quantity = Math.round((Number(body.quantity) || 0) * 100) / 100;
+        if (!Number.isFinite(quantity) || quantity <= 0) throw new HttpError(400, 'الكمية لازم تكون أكبر من صفر');
+        const item = db.executeQueryOne<any>('SELECT id FROM inventory_items WHERE id = ?', [itemId]);
+        if (!item) throw new HttpError(400, 'الصنف مش موجود في المخزون');
+        const now = new Date().toISOString();
+        const existing = db.executeQueryOne<any>('SELECT code FROM treatment_material_defaults WHERE code = ? AND item_id = ?', [code, itemId]);
+        if (existing) {
+          db.executeUpdate('UPDATE treatment_material_defaults SET quantity = ?, updated_at = ? WHERE code = ? AND item_id = ?', [quantity, now, code, itemId]);
+        } else {
+          db.executeUpdate('INSERT INTO treatment_material_defaults (code, item_id, quantity, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [code, itemId, quantity, now, now]);
+        }
+        return this.send(res, 200, this.materialDefaults());
+      }
+      if (route === 'DELETE /v1/admin/materials') {
+        const code = this.str(url.searchParams.get('code'), 40, true);
+        const itemId = this.str(url.searchParams.get('itemId'), 64, true);
+        db.executeUpdate('DELETE FROM treatment_material_defaults WHERE code = ? AND item_id = ?', [code, itemId]);
+        return this.send(res, 200, this.materialDefaults());
+      }
+      if (route === 'GET /v1/admin/inventory') {
+        return this.send(
+          res,
+          200,
+          db.executeQuery<any>('SELECT id, name, unit_of_measure, current_quantity, minimum_threshold FROM inventory_items ORDER BY name')
+            .map((row) => ({
+              id: row.id,
+              name: row.name,
+              unit: row.unit_of_measure,
+              quantity: Number(row.current_quantity),
+              minimum: Number(row.minimum_threshold),
+            }))
+        );
+      }
+      if (req.method === 'POST' && /^\/v1\/admin\/inventory\/[A-Za-z0-9-]{1,64}\/adjust$/.test(url.pathname)) {
+        const itemId = decodeURIComponent(url.pathname.split('/')[4] || '');
+        const body = await this.readJson(req);
+        const quantity = Math.round((Number(body.quantity) || 0) * 100) / 100;
+        const reason = this.str(body.reason, 200) || 'جرد من جهاز الطبيب';
+        if (!Number.isFinite(quantity) || quantity < 0) throw new HttpError(400, 'الكمية مش صحيحة');
+        const item = db.executeQueryOne<any>('SELECT current_quantity FROM inventory_items WHERE id = ?', [itemId]);
+        if (!item) throw new HttpError(404, 'الصنف مش موجود');
+        const now = new Date().toISOString();
+        const delta = Math.round((quantity - Number(item.current_quantity)) * 100) / 100;
+        db.executeTransaction(() => {
+          db.executeUpdate('UPDATE inventory_items SET current_quantity = ?, updated_at = ? WHERE id = ?', [quantity, now, itemId]);
+          db.executeUpdate(
+            `INSERT INTO inventory_transactions (id, item_id, transaction_type, quantity_change, quantity_after, reason, reference_id, performed_by, created_at)
+             VALUES (?, ?, 'Adjustment', ?, ?, ?, NULL, ?, ?)`,
+            [crypto.randomUUID(), itemId, delta, quantity, reason, user.id, now]
+          );
+        });
+        return this.send(res, 200, { id: itemId, quantity });
+      }
+      if (route === 'GET /v1/admin/invoices') {
+        const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+        const rows = db.executeQuery<any>(
+          `SELECT i.id, i.invoice_number, i.total_amount, i.amount_paid, i.balance, i.status, i.created_at,
+                  p.first_name, p.last_name
+             FROM invoices i
+             LEFT JOIN patients p ON p.id = i.patient_id
+            ORDER BY i.created_at DESC
+            LIMIT ?`,
+          [limit]
+        );
+        return this.send(
+          res,
+          200,
+          rows.map((row) => ({
+            id: row.id,
+            number: row.invoice_number,
+            patientName: `${row.first_name || ''} ${row.last_name || ''}`.trim(),
+            total: Number(row.total_amount),
+            paid: Number(row.amount_paid),
+            balance: Number(row.balance),
+            status: row.status,
+            createdAt: row.created_at,
+          }))
+        );
+      }
+      // A small read-only summary: what came in today and what is still due.
+      const dayStart = new Date();
+      dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(dayStart.getTime() + 86_400_000);
+      const today = db.executeQueryOne<any>(
+        `SELECT COUNT(*) AS invoices, COALESCE(SUM(total_amount), 0) AS charged, COALESCE(SUM(amount_paid), 0) AS paid
+           FROM invoices WHERE created_at >= ? AND created_at < ? AND status != 'Cancelled'`,
+        [dayStart.toISOString(), dayEnd.toISOString()]
+      );
+      const due = db.executeQueryOne<any>(
+        "SELECT COALESCE(SUM(balance), 0) AS due FROM invoices WHERE status != 'Cancelled'"
+      );
+      const bookings = db.executeQueryOne<any>(
+        'SELECT COUNT(*) AS n FROM appointments WHERE start_time >= ? AND start_time < ?',
+        [dayStart.toISOString(), dayEnd.toISOString()]
+      );
+      return this.send(res, 200, {
+        todayInvoices: Number(today?.invoices || 0),
+        todayCharged: Number(today?.charged || 0),
+        todayPaid: Number(today?.paid || 0),
+        outstanding: Number(due?.due || 0),
+        todayBookings: Number(bookings?.n || 0),
+      });
+    };
+  }
+
+  private materialDefaults() {
+    return this.o.db
+      .executeQuery<any>(
+        `SELECT d.code, d.item_id, d.quantity, i.name, i.unit_of_measure
+           FROM treatment_material_defaults d
+           JOIN inventory_items i ON i.id = d.item_id
+          ORDER BY d.code, i.name`
+      )
+      .map((row) => ({ code: row.code, itemId: row.item_id, name: row.name, unit: row.unit_of_measure, quantity: Number(row.quantity) }));
+  }
+
   private userFrom(req: import('http').IncomingMessage, deviceId: string, roles: Role[]) {
     const sid = String(req.headers['x-session'] || '');
     if (!sid || this.sessions.get(sid) !== deviceId) throw new HttpError(401, 'login required');
@@ -301,6 +460,11 @@ export class BookingGateway {
       // Treatments recorded in the visit. Reception bills these same rows, so nothing is re-typed.
       // What each treatment type normally uses, so the doctor's form starts with the right
       // quantities and can change them for this visit. Configuration stays on the main computer.
+      // Administrator screens on the second computer. They follow the account, not the machine:
+      // an Administrator signed in here gets them, and nobody else does. Data stays on the host.
+      const adminRoutes = this.adminRoutes(req, url, route, deviceId);
+      if (adminRoutes) return await adminRoutes(res);
+
       if (route === 'GET /v1/treatment-defaults') {
         this.userFrom(req, deviceId, CLINICAL);
         return this.send(

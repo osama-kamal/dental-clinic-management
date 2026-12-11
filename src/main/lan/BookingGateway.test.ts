@@ -346,6 +346,74 @@ describe('booking gateway (sample data, real TLS on localhost)', () => {
     expect(movement).toMatchObject({ quantity_change: -3, reference_id: treatments[0].id });
   });
 
+  test('administrator screens follow the account: the admin on this computer gets them, nobody else does', async () => {
+    const now = new Date().toISOString();
+    db.executeUpdate(
+      'INSERT INTO inventory_items (id, name, category, unit_of_measure, current_quantity, minimum_threshold, unit_cost, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ['item-sealant', 'سيلانت', 'Consumables', 'سرنجة', 12, 3, 60, now, now]
+    );
+
+    // Nothing here for reception or for a dentist who is not an administrator.
+    for (const session of [sessions.rec, sessions.doc]) {
+      for (const [method, path, body] of [
+        ['GET', '/v1/admin/materials', undefined],
+        ['POST', '/v1/admin/materials', { code: 'حشو', itemId: 'item-sealant', quantity: 1 }],
+        ['GET', '/v1/admin/inventory', undefined],
+        ['POST', '/v1/admin/inventory/item-sealant/adjust', { quantity: 5 }],
+        ['GET', '/v1/admin/invoices', undefined],
+        ['GET', '/v1/admin/reports', undefined],
+        ['GET', '/v1/admin/settings', undefined],
+        ['PUT', '/v1/admin/settings', { name: 'x' }],
+      ] as Array<[string, string, any]>) {
+        const r = await req(method, path, { token: deviceToken, session, body });
+        expect({ path, status: r.status }).toEqual({ path, status: 403 });
+      }
+    }
+
+    // The administrator, signed in on the second computer, configures materials from here.
+    const saved = await req('POST', '/v1/admin/materials', {
+      token: deviceToken,
+      session: sessions.adm,
+      body: { code: 'تنظيف', itemId: 'item-sealant', quantity: 2 },
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.json).toContainEqual({ code: 'تنظيف', itemId: 'item-sealant', name: 'سيلانت', unit: 'سرنجة', quantity: 2 });
+
+    const inventory = await req('GET', '/v1/admin/inventory', { token: deviceToken, session: sessions.adm });
+    expect(inventory.status).toBe(200);
+    expect(inventory.json.find((i: any) => i.id === 'item-sealant')).toMatchObject({ name: 'سيلانت', quantity: 12 });
+
+    // A stock correction from here is recorded as an adjustment by that account.
+    const adjusted = await req('POST', '/v1/admin/inventory/item-sealant/adjust', {
+      token: deviceToken,
+      session: sessions.adm,
+      body: { quantity: 9, reason: 'جرد' },
+    });
+    expect(adjusted.status).toBe(200);
+    const movement = db.executeQueryOne<any>(
+      "SELECT quantity_change, performed_by, transaction_type FROM inventory_transactions WHERE item_id = 'item-sealant' ORDER BY created_at DESC LIMIT 1"
+    );
+    expect(movement).toMatchObject({ quantity_change: -3, transaction_type: 'Adjustment' });
+
+    const invoices = await req('GET', '/v1/admin/invoices', { token: deviceToken, session: sessions.adm });
+    expect(invoices.status).toBe(200);
+    expect(Array.isArray(invoices.json)).toBe(true);
+
+    const reports = await req('GET', '/v1/admin/reports', { token: deviceToken, session: sessions.adm });
+    expect(reports.status).toBe(200);
+    expect(Object.keys(reports.json).sort()).toEqual(['outstanding', 'todayBookings', 'todayCharged', 'todayInvoices', 'todayPaid']);
+
+    const settings = await req('GET', '/v1/admin/settings', { token: deviceToken, session: sessions.adm });
+    expect(settings.status).toBe(200);
+    expect(settings.json.currencyCode).toBeTruthy();
+
+    // There is still no route here that takes, changes or reverses a payment.
+    for (const path of ['/v1/admin/payments', '/v1/admin/invoices/x/pay']) {
+      const r = await req('POST', path, { token: deviceToken, session: sessions.adm, body: { amount: 1 } });
+      expect({ path, status: r.status }).toEqual({ path, status: 404 });
+    }
+  });
+
   test('the doctor sees the payment status of the booking, read only; reception cannot use that route', async () => {
     const now = new Date().toISOString();
     db.executeUpdate(

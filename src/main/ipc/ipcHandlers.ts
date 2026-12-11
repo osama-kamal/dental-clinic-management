@@ -1473,6 +1473,20 @@ export function setupIpcHandlers(
       return client.visitTreatments(senderOf(event), String(visitId));
     });
 
+    ipcMain.handle('gatewayClient:adminSettings', async (event) => client.adminSettings(senderOf(event)));
+    ipcMain.handle('gatewayClient:adminSaveSettings', async (event, body: any) => client.adminSaveSettings(senderOf(event), body || {}));
+    ipcMain.handle('gatewayClient:adminMaterials', async (event) => client.adminMaterials(senderOf(event)));
+    ipcMain.handle('gatewayClient:adminSaveMaterial', async (event, body: any) => client.adminSaveMaterial(senderOf(event), body || {}));
+    ipcMain.handle('gatewayClient:adminDeleteMaterial', async (event, code: string, itemId: string) =>
+      client.adminDeleteMaterial(senderOf(event), String(code || ''), String(itemId || ''))
+    );
+    ipcMain.handle('gatewayClient:adminInventory', async (event) => client.adminInventory(senderOf(event)));
+    ipcMain.handle('gatewayClient:adminAdjustInventory', async (event, itemId: string, body: any) =>
+      client.adminAdjustInventory(senderOf(event), String(itemId || ''), body || {})
+    );
+    ipcMain.handle('gatewayClient:adminInvoices', async (event, limit?: number) => client.adminInvoices(senderOf(event), Number(limit) || 50));
+    ipcMain.handle('gatewayClient:adminReports', async (event) => client.adminReports(senderOf(event)));
+
     ipcMain.handle('gatewayClient:treatmentDefaults', async (event) => {
       return client.treatmentDefaults(senderOf(event));
     });

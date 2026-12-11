@@ -10,11 +10,12 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { CalendarMonth, ChevronLeft, ChevronRight, Lock, Logout, Person, Refresh } from '@mui/icons-material';
+import { CalendarMonth, ChevronLeft, ChevronRight, Lock, Logout, Person, Refresh, Settings } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { G } from '../../theme/green';
 import { appointmentStatusLabel } from '../appointments/statusLabels';
 import { ClientVisit } from './ClientVisit';
+import { ClientAdmin } from './ClientAdmin';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayString = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -190,6 +191,10 @@ const ClientShell: React.FC<{
 }> = ({ status, clinicName, currencySymbol, onSignOut, onUnpaired }) => {
   const [appointmentId, setAppointmentId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  // The administrator's screens follow the account: an Administrator signed in on this computer
+  // gets them, anyone else never sees the entry.
+  const [adminView, setAdminView] = useState(false);
+  const isAdmin = status.user?.role === 'Administrator';
 
   return (
     <Box sx={{ display: 'flex', height: '100vh', bgcolor: G.page, overflow: 'hidden' }}>
@@ -205,7 +210,10 @@ const ClientShell: React.FC<{
         <Box
           component="button"
           type="button"
-          onClick={() => setAppointmentId(null)}
+          onClick={() => {
+            setAdminView(false);
+            setAppointmentId(null);
+          }}
           sx={{
             display: 'flex',
             alignItems: 'center',
@@ -220,13 +228,45 @@ const ClientShell: React.FC<{
             font: 'inherit',
             fontSize: 13.5,
             color: '#fff',
-            bgcolor: appointmentId ? 'transparent' : G.sidebarActive,
+            bgcolor: appointmentId || adminView ? 'transparent' : G.sidebarActive,
             '& svg': { color: G.accent },
           }}
         >
           <CalendarMonth fontSize="small" />
           <span>مواعيد اليوم</span>
         </Box>
+
+        {isAdmin && (
+          <Box
+            component="button"
+            type="button"
+            onClick={() => {
+              setAdminView(true);
+              setAppointmentId(null);
+            }}
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1.25,
+              px: 1.25,
+              py: 1.1,
+              mt: 0.5,
+              border: 0,
+              width: '100%',
+              textAlign: 'start',
+              borderRadius: '9px',
+              cursor: 'pointer',
+              font: 'inherit',
+              fontSize: 13.5,
+              color: '#fff',
+              bgcolor: adminView ? G.sidebarActive : 'transparent',
+              '& svg': { color: G.accent },
+            }}
+          >
+            <Settings fontSize="small" />
+            <span>الإدارة</span>
+          </Box>
+        )}
 
         <Box sx={{ flex: 1 }} />
 
@@ -247,7 +287,9 @@ const ClientShell: React.FC<{
       </Box>
 
       <Box sx={{ flex: 1, overflow: 'auto' }}>
-        {appointmentId ? (
+        {adminView && isAdmin ? (
+          <ClientAdmin currencySymbol={currencySymbol} />
+        ) : appointmentId ? (
           <ClientVisit
             appointmentId={appointmentId}
             role={status.user?.role}

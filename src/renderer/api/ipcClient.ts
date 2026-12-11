@@ -249,6 +249,44 @@ export class IpcClient {
   }
 
   /** Treatments recorded in a visit, cut down to invoice lines. */
+  // Administrator screens on the second computer. The gateway refuses them unless an
+  // Administrator is signed in there.
+  async adminSettings() {
+    return this.invoke('gatewayClient:adminSettings');
+  }
+
+  async adminSaveSettings(body: any) {
+    return this.invoke('gatewayClient:adminSaveSettings', body);
+  }
+
+  async adminMaterials() {
+    return this.invoke('gatewayClient:adminMaterials');
+  }
+
+  async adminSaveMaterial(body: { code: string; itemId: string; quantity: number }) {
+    return this.invoke('gatewayClient:adminSaveMaterial', body);
+  }
+
+  async adminDeleteMaterial(code: string, itemId: string) {
+    return this.invoke('gatewayClient:adminDeleteMaterial', code, itemId);
+  }
+
+  async adminInventory() {
+    return this.invoke('gatewayClient:adminInventory');
+  }
+
+  async adminAdjustInventory(itemId: string, body: { quantity: number; reason?: string }) {
+    return this.invoke('gatewayClient:adminAdjustInventory', itemId, body);
+  }
+
+  async adminInvoices(limit = 50) {
+    return this.invoke('gatewayClient:adminInvoices', limit);
+  }
+
+  async adminReports() {
+    return this.invoke('gatewayClient:adminReports');
+  }
+
   /** What each treatment type normally uses, so the doctor's form can start from it. */
   async clientTreatmentDefaults() {
     return this.invoke('gatewayClient:treatmentDefaults');

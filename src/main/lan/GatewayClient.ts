@@ -265,6 +265,43 @@ export class GatewayClient {
     return this.call(senderId, 'GET', `/v1/visits/${encodeURIComponent(visitId)}/treatments`);
   }
 
+  // Administrator work from this computer, allowed only while an Administrator is signed in.
+  adminSettings(senderId: number) {
+    return this.call(senderId, 'GET', '/v1/admin/settings');
+  }
+
+  adminSaveSettings(senderId: number, body: any) {
+    return this.call(senderId, 'PUT', '/v1/admin/settings', body);
+  }
+
+  adminMaterials(senderId: number) {
+    return this.call(senderId, 'GET', '/v1/admin/materials');
+  }
+
+  adminSaveMaterial(senderId: number, body: any) {
+    return this.call(senderId, 'POST', '/v1/admin/materials', body);
+  }
+
+  adminDeleteMaterial(senderId: number, code: string, itemId: string) {
+    return this.call(senderId, 'DELETE', `/v1/admin/materials?code=${encodeURIComponent(code)}&itemId=${encodeURIComponent(itemId)}`);
+  }
+
+  adminInventory(senderId: number) {
+    return this.call(senderId, 'GET', '/v1/admin/inventory');
+  }
+
+  adminAdjustInventory(senderId: number, itemId: string, body: any) {
+    return this.call(senderId, 'POST', `/v1/admin/inventory/${encodeURIComponent(itemId)}/adjust`, body);
+  }
+
+  adminInvoices(senderId: number, limit = 50) {
+    return this.call(senderId, 'GET', `/v1/admin/invoices?limit=${limit}`);
+  }
+
+  adminReports(senderId: number) {
+    return this.call(senderId, 'GET', '/v1/admin/reports');
+  }
+
   treatmentDefaults(senderId: number) {
     return this.call(senderId, 'GET', '/v1/treatment-defaults');
   }

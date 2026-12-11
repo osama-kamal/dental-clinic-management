@@ -41,6 +41,17 @@ export const PUBLIC_CHANNELS = new Set<string>([
   'gatewayClient:visitClose',
   'gatewayClient:visitTreatments',
   'gatewayClient:treatmentDefaults',
+  // Administrator work on the second computer: the gateway checks the session's role, so these
+  // are judged the same way as every other client channel.
+  'gatewayClient:adminSettings',
+  'gatewayClient:adminSaveSettings',
+  'gatewayClient:adminMaterials',
+  'gatewayClient:adminSaveMaterial',
+  'gatewayClient:adminDeleteMaterial',
+  'gatewayClient:adminInventory',
+  'gatewayClient:adminAdjustInventory',
+  'gatewayClient:adminInvoices',
+  'gatewayClient:adminReports',
   'gatewayClient:treatmentRecord',
   'gatewayClient:notes',
   'gatewayClient:noteCreate',

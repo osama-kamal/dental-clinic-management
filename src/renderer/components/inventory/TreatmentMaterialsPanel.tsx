@@ -24,7 +24,25 @@ const TREATMENT_TYPES = ['حشو', 'تنظيف', 'خلع', 'علاج عصب', '�
  * recording that treatment on the doctor's computer takes these quantities out of stock, unless
  * the doctor changes the quantity for that visit. Administrator only.
  */
-export const TreatmentMaterialsPanel: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => {
+export interface MaterialsApi {
+  list: () => Promise<any>;
+  save: (input: { code: string; itemId: string; quantity: number }) => Promise<any>;
+  remove: (code: string, itemId: string) => Promise<any>;
+  inventory: () => Promise<any[]>;
+}
+
+const localApi: MaterialsApi = {
+  list: () => ipcClient.listTreatmentMaterials(),
+  save: (input) => ipcClient.setTreatmentMaterial(input),
+  remove: (code, itemId) => ipcClient.deleteTreatmentMaterial(code, itemId),
+  inventory: async () => {
+    const res = await ipcClient.searchInventory({ pageSize: 200 });
+    const list = Array.isArray(res.data) ? res.data : (res.data as any)?.items || [];
+    return list as any[];
+  },
+};
+
+export const TreatmentMaterialsPanel: React.FC<{ isAdmin: boolean; api?: MaterialsApi }> = ({ isAdmin, api = localApi }) => {
   const [rows, setRows] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
   const [code, setCode] = useState(TREATMENT_TYPES[0]);
@@ -34,20 +52,16 @@ export const TreatmentMaterialsPanel: React.FC<{ isAdmin: boolean }> = ({ isAdmi
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await ipcClient.listTreatmentMaterials();
+    const res = await api.list();
     if (res.success) setRows(Array.isArray(res.data) ? res.data : []);
     else setError(res.error || 'تعذر قراءة خامات العلاج');
-  }, []);
+  }, [api]);
 
   useEffect(() => {
     if (!isAdmin) return;
     void load();
-    (async () => {
-      const res = await ipcClient.searchInventory({ pageSize: 200 });
-      const list = Array.isArray(res.data) ? res.data : (res.data as any)?.items || [];
-      setItems(list);
-    })();
-  }, [isAdmin, load]);
+    (async () => setItems(await api.inventory()))();
+  }, [isAdmin, load, api]);
 
   if (!isAdmin) return null;
 
@@ -63,7 +77,7 @@ export const TreatmentMaterialsPanel: React.FC<{ isAdmin: boolean }> = ({ isAdmi
       return;
     }
     setBusy(true);
-    const res = await ipcClient.setTreatmentMaterial({ code, itemId, quantity: value });
+    const res = await api.save({ code, itemId, quantity: value });
     if (res.success) {
       setRows(Array.isArray(res.data) ? res.data : []);
       setQuantity('');
@@ -74,7 +88,7 @@ export const TreatmentMaterialsPanel: React.FC<{ isAdmin: boolean }> = ({ isAdmi
   };
 
   const remove = async (row: any) => {
-    const res = await ipcClient.deleteTreatmentMaterial(row.code, row.itemId);
+    const res = await api.remove(row.code, row.itemId);
     if (res.success) setRows(Array.isArray(res.data) ? res.data : []);
     else setError(res.error || 'تعذر الحذف');
   };

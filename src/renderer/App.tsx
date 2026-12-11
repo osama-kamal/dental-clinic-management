@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -26,6 +26,8 @@ import { ReportGenerator } from './components/reports/ReportGenerator';
 import { ReportViewer } from './components/reports/ReportViewer';
 import { Box } from '@mui/material';
 import { appTheme } from './theme/green';
+import { ipcClient } from './api/ipcClient';
+import { ClientApp } from './components/network/ClientApp';
 
 
 
@@ -246,13 +248,30 @@ const Reports = () => {
 function AppContent() {
   const { isAuthenticated, isLoading } = useAuth();
   const [currentPage, setCurrentPage] = useState('dashboard');
+  // A computer that was paired to a main computer runs on the gateway, not on a database of its own.
+  const [mode, setMode] = useState<'checking' | 'local' | 'client'>('checking');
+
+  useEffect(() => {
+    ipcClient
+      .gatewayClientStatus()
+      .then((res) => setMode(res.success && res.data?.paired ? 'client' : 'local'))
+      .catch(() => setMode('local'));
+  }, []);
+
+  if (mode === 'checking') {
+    return null;
+  }
+
+  if (mode === 'client') {
+    return <ClientApp onUnpaired={() => setMode('local')} />;
+  }
 
   if (isLoading) {
     return null;
   }
 
   if (!isAuthenticated) {
-    return <LoginScreen />;
+    return <LoginScreen onPaired={() => setMode('client')} />;
   }
 
   const renderPage = () => {

@@ -7,6 +7,8 @@ jest.mock('electron', () => ({ BrowserWindow: {}, dialog: {}, app: { getPath: ()
 import { DatabaseManager } from '../../database/DatabaseManager';
 import { AuthService } from '../services/AuthService';
 import { setupIpcHandlers } from '../ipc/ipcHandlers';
+import { GatewayHost } from '../lan/GatewayHost';
+import { GatewayClient } from '../lan/GatewayClient';
 import {
   PUBLIC_CHANNELS,
   REQUIRED,
@@ -44,7 +46,12 @@ describe('IPC session and role enforcement (real database, real handlers)', () =
       const r = await auth.createUser({ username, password: 'password123', firstName: username, lastName: 'T', role } as any);
       ids[username] = (r as any).data.id;
     }
-    setupIpcHandlers({ handle: (c: string, f: Fn) => handlers.set(c, f) } as any, db);
+    // The second computer's channels are registered the same way the app registers them: a host that
+    // serves and a client that talks to another host. Both stay closed until someone signs in.
+    setupIpcHandlers({ handle: (c: string, f: Fn) => handlers.set(c, f) } as any, db, undefined, {
+      host: new GatewayHost(db, path.join(dir, 'gateway')),
+      client: new GatewayClient(path.join(dir, 'gateway-client.json')),
+    });
     expect((await call(ADMIN, 'auth:login', 'adm', 'password123')).data.success).toBe(true);
     expect((await call(DENTIST, 'auth:login', 'doc', 'password123')).data.success).toBe(true);
     expect((await call(RECEPTION, 'auth:login', 'rec', 'password123')).data.success).toBe(true);

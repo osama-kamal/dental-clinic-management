@@ -3,11 +3,14 @@ import path from 'path';
 import { DatabaseManager } from '../database/DatabaseManager';
 import { setupIpcHandlers } from './ipc/ipcHandlers';
 import { BackupService } from './services/BackupService';
+import { GatewayHost } from './lan/GatewayHost';
+import { GatewayClient } from './lan/GatewayClient';
 import { logger } from './utils/logger';
 
 let mainWindow: BrowserWindow | null = null;
 let dbManager: DatabaseManager | null = null;
 let backupService: BackupService | null = null;
+let gatewayHost: GatewayHost | null = null;
 
 async function createWindow() {
   mainWindow = new BrowserWindow({
@@ -231,7 +234,15 @@ app.on('ready', async () => {
 
   // Set up IPC handlers
   if (dbManager) {
-    setupIpcHandlers(ipcMain, dbManager, backupService || undefined);
+    const userData = app.getPath('userData');
+    gatewayHost = new GatewayHost(dbManager, path.join(userData, 'gateway'));
+    const gatewayClient = new GatewayClient(path.join(userData, 'gateway-client.json'));
+    setupIpcHandlers(ipcMain, dbManager, backupService || undefined, { host: gatewayHost, client: gatewayClient });
+
+    // A main computer that was serving the second one comes back the same way after a restart.
+    if (gatewayHost.settings().enabled) {
+      gatewayHost.start().catch((error) => logger.error('Gateway failed to start', { error }));
+    }
   }
 
   // Create window
@@ -253,6 +264,10 @@ app.on('activate', () => {
 app.on('before-quit', () => {
   // Close database connections gracefully
   // Requirements: 11.4
+  if (gatewayHost) {
+    void gatewayHost.stop();
+    gatewayHost = null;
+  }
   if (dbManager) {
     dbManager.close();
     logger.info('Database connections closed');

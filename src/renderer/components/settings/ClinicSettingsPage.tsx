@@ -4,6 +4,7 @@ import { Backup, Restore, Save, UploadFile } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { formatArabicDate } from '../../utils/format';
 import { UsersSettings } from './UsersSettings';
+import { HostGatewayPanel } from '../network/HostGatewayPanel';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { useAuth } from '../../context/AuthContext';
 import { G } from '../../theme/green';
@@ -369,6 +370,9 @@ export const ClinicSettingsPage: React.FC = () => {
           }}
         />
       )}
+
+      {/* The main computer's door to the second one. Administrator only, and the panel hides itself otherwise. */}
+      <HostGatewayPanel isAdmin={user?.role === 'Administrator'} />
 
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 2 }}>
         <Button

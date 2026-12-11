@@ -22,6 +22,26 @@ export const PUBLIC_CHANNELS = new Set<string>([
   'auth:validateSession',
   'auth:needsSetup',
   'auth:setupAdmin',
+  // The second computer. These are the app talking to the main computer over the gateway, not the
+  // local database: there is no local session to check here, so each one is judged by the gateway
+  // session it holds. Everything except pairing, status, sign-in and sign-out needs that session.
+  'gatewayClient:status',
+  'gatewayClient:pair',
+  'gatewayClient:login',
+  'gatewayClient:logout',
+  'gatewayClient:unpair',
+  'gatewayClient:appointments',
+  'gatewayClient:appointment',
+  'gatewayClient:appointmentVisit',
+  'gatewayClient:patients',
+  'gatewayClient:clinic',
+  'gatewayClient:chart',
+  'gatewayClient:chartSave',
+  'gatewayClient:visitOpen',
+  'gatewayClient:visitClose',
+  'gatewayClient:notes',
+  'gatewayClient:noteCreate',
+  'gatewayClient:billing',
 ]);
 
 export const REQUIRED: Record<string, string> = {
@@ -59,6 +79,12 @@ export const REQUIRED: Record<string, string> = {
   'billing:applyDiscount': 'invoices:update',
   'billing:cancelInvoice': 'invoices:delete',
   'billing:reversePayment': 'invoices:delete',
+  // serving the second computer: pairing and device control stay with the administrator
+  'gateway:status': ADMIN_ONLY,
+  'gateway:setEnabled': ADMIN_ONLY,
+  'gateway:openPairing': ADMIN_ONLY,
+  'gateway:listDevices': ADMIN_ONLY,
+  'gateway:revokeDevice': ADMIN_ONLY,
 };
 
 export const DENIED_MESSAGE = 'غير مصرح لك بهذا الإجراء';

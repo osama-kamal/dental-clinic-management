@@ -4,6 +4,7 @@ import { Lock, Person } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
 import { G } from '../../theme/green';
 import { ipcClient } from '../../api/ipcClient';
+import { PairComputerLink } from '../network/PairDeviceDialog';
 
 /** The clinic mark: same tooth glyph the shell uses, so sign-in already looks like the app. */
 const ToothMark: React.FC<{ size?: number }> = ({ size = 26 }) => (
@@ -12,7 +13,7 @@ const ToothMark: React.FC<{ size?: number }> = ({ size = 26 }) => (
   </svg>
 );
 
-export const LoginScreen: React.FC = () => {
+export const LoginScreen: React.FC<{ onPaired?: () => void }> = ({ onPaired }) => {
   const { login } = useAuth();
   // In the browser demo the credentials are fixed and published, so they are filled in already.
   const demo = (window as any).__DEMO__ as { username: string; password: string } | undefined;
@@ -211,6 +212,8 @@ export const LoginScreen: React.FC = () => {
         <Typography sx={{ mt: 2.5, textAlign: 'center', fontSize: 11, color: G.textMuted }}>
           البرنامج يعمل بدون إنترنت، والبيانات محفوظة على جهاز العيادة.
         </Typography>
+
+        {onPaired && <PairComputerLink onPaired={onPaired} />}
       </Box>
     </Box>
   );

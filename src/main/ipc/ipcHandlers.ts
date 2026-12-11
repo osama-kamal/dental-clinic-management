@@ -16,6 +16,8 @@ import { ClinicalNotesService } from '../services/ClinicalNotesService';
 import { DentalChartService } from '../services/DentalChartService';
 import { VisitService } from '../services/VisitService';
 import { BackupService } from '../services/BackupService';
+import { GatewayHost } from '../lan/GatewayHost';
+import { GatewayClient } from '../lan/GatewayClient';
 import { logger } from '../utils/logger';
 
 /**
@@ -37,10 +39,18 @@ function normalizePatientDates(data: any): any {
   return data;
 }
 
+export interface SecondComputer {
+  /** This machine as the main computer: serves the gateway to the other one. */
+  host: GatewayHost;
+  /** This machine as the second computer: talks to the main one over the gateway. */
+  client: GatewayClient;
+}
+
 export function setupIpcHandlers(
   rawIpcMain: IpcMain,
   dbManager: DatabaseManager,
-  backupService?: BackupService
+  backupService?: BackupService,
+  secondComputer?: SecondComputer
 ): void {
   logger.info('Setting up IPC handlers');
 
@@ -1233,6 +1243,124 @@ export function setupIpcHandlers(
       return { success: false, error: String(error) };
     }
   });
+
+  // ==================== The second computer ====================
+  // The main computer serves a fixed set of routes; the second computer's app talks only to those.
+  // Pairing and device control are the administrator's, on the main computer.
+  if (secondComputer) {
+    const { host, client } = secondComputer;
+    const senderOf = (event: any) => (event?.sender?.id ?? -1) as number;
+
+    ipcMain.handle('gateway:status', async () => {
+      try {
+        return { success: true, data: host.status() };
+      } catch (error) {
+        return { success: false, error: String(error) };
+      }
+    });
+
+    ipcMain.handle('gateway:setEnabled', async (event, enabled: boolean) => {
+      try {
+        return { success: true, data: await host.setEnabled(!!enabled) };
+      } catch (error) {
+        logger.error('Gateway toggle failed', { error });
+        return { success: false, error: 'تعذر تشغيل الربط' };
+      }
+    });
+
+    ipcMain.handle('gateway:openPairing', async () => {
+      try {
+        return { success: true, data: host.openPairing() };
+      } catch (error) {
+        return { success: false, error: String(error instanceof Error ? error.message : error) };
+      }
+    });
+
+    ipcMain.handle('gateway:listDevices', async () => {
+      try {
+        return { success: true, data: host.listDevices() };
+      } catch (error) {
+        return { success: false, error: String(error) };
+      }
+    });
+
+    ipcMain.handle('gateway:revokeDevice', async (event, deviceId: string) => {
+      try {
+        host.revokeDevice(String(deviceId));
+        return { success: true, data: host.listDevices() };
+      } catch (error) {
+        return { success: false, error: String(error instanceof Error ? error.message : error) };
+      }
+    });
+
+    ipcMain.handle('gatewayClient:status', async (event) => {
+      return { success: true, data: client.status(senderOf(event)) };
+    });
+
+    ipcMain.handle('gatewayClient:pair', async (event, input: any) => {
+      return client.pair(input || {}, senderOf(event));
+    });
+
+    ipcMain.handle('gatewayClient:login', async (event, username: string, password: string) => {
+      return client.login(senderOf(event), String(username || ''), String(password || ''));
+    });
+
+    ipcMain.handle('gatewayClient:logout', async (event) => {
+      return { success: true, data: await client.logout(senderOf(event)) };
+    });
+
+    ipcMain.handle('gatewayClient:unpair', async (event) => {
+      return { success: true, data: client.unpair(senderOf(event)) };
+    });
+
+    ipcMain.handle('gatewayClient:appointments', async (event, from: string, to: string) => {
+      return client.appointments(senderOf(event), String(from), String(to));
+    });
+
+    ipcMain.handle('gatewayClient:appointment', async (event, id: string) => {
+      return client.appointment(senderOf(event), String(id));
+    });
+
+    ipcMain.handle('gatewayClient:appointmentVisit', async (event, appointmentId: string) => {
+      return client.visitForAppointment(senderOf(event), String(appointmentId));
+    });
+
+    ipcMain.handle('gatewayClient:patients', async (event, query: string) => {
+      return client.searchPatients(senderOf(event), String(query || ''));
+    });
+
+    ipcMain.handle('gatewayClient:clinic', async (event) => {
+      return client.clinic(senderOf(event));
+    });
+
+    ipcMain.handle('gatewayClient:chart', async (event, patientId: string) => {
+      return client.chart(senderOf(event), String(patientId));
+    });
+
+    ipcMain.handle('gatewayClient:chartSave', async (event, patientId: string, chart: any, expectedRevision: number) => {
+      return client.saveChart(senderOf(event), String(patientId), chart, Number(expectedRevision));
+    });
+
+    ipcMain.handle('gatewayClient:visitOpen', async (event, body: any) => {
+      return client.openVisit(senderOf(event), body || {});
+    });
+
+    ipcMain.handle('gatewayClient:visitClose', async (event, visitId: string, notes?: string) => {
+      return client.closeVisit(senderOf(event), String(visitId), notes === undefined ? undefined : String(notes));
+    });
+
+    ipcMain.handle('gatewayClient:notes', async (event, patientId: string) => {
+      return client.notes(senderOf(event), String(patientId));
+    });
+
+    ipcMain.handle('gatewayClient:noteCreate', async (event, patientId: string, noteText: string, noteType: string) => {
+      return client.createNote(senderOf(event), String(patientId), String(noteText || ''), String(noteType || 'General'));
+    });
+
+    ipcMain.handle('gatewayClient:billing', async (event, patientId: string) => {
+      return client.billing(senderOf(event), String(patientId));
+    });
+  }
 
   logger.info('IPC handlers setup complete');
 }

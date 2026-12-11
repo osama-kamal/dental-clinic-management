@@ -8,6 +8,8 @@ export interface ApiResponse<T = any> {
   success: boolean;
   data?: T;
   error?: string;
+  /** On the second computer: what kind of failure this was, so a screen can tell a refusal from a lost answer. */
+  kind?: 'network' | 'refused' | 'unauthorized' | 'not-paired' | 'conflict';
 }
 
 // ---- Adapters between the UI field names and the main-process field names ----
@@ -662,6 +664,93 @@ export class IpcClient {
 
   async deleteAttachment(attachmentId: string) {
     return this.invoke('attachments:delete', attachmentId);
+  }
+
+  // ==================== The second computer ====================
+  // The main computer serves; the second one talks to it through the gateway. No generic request
+  // from here: each method is one of the gateway's own routes.
+  async gatewayStatus() {
+    return this.invoke('gateway:status');
+  }
+
+  async setGatewayEnabled(enabled: boolean) {
+    return this.invoke('gateway:setEnabled', enabled);
+  }
+
+  async openGatewayPairing() {
+    return this.invoke('gateway:openPairing');
+  }
+
+  async listGatewayDevices() {
+    return this.invoke('gateway:listDevices');
+  }
+
+  async revokeGatewayDevice(deviceId: string) {
+    return this.invoke('gateway:revokeDevice', deviceId);
+  }
+
+  async gatewayClientStatus() {
+    return this.invoke('gatewayClient:status');
+  }
+
+  async pairComputer(input: { host: string; port: number; code: string; deviceName?: string }) {
+    return this.invoke('gatewayClient:pair', input);
+  }
+
+  async clientLogin(username: string, password: string) {
+    return this.invoke('gatewayClient:login', username, password);
+  }
+
+  async clientLogout() {
+    return this.invoke('gatewayClient:logout');
+  }
+
+  async unpairComputer() {
+    return this.invoke('gatewayClient:unpair');
+  }
+
+  async clientAppointments(from: string, to: string) {
+    return this.invoke('gatewayClient:appointments', from, to);
+  }
+
+  async clientAppointment(id: string) {
+    return this.invoke('gatewayClient:appointment', id);
+  }
+
+  async clientClinic() {
+    return this.invoke('gatewayClient:clinic');
+  }
+
+  async clientChart(patientId: string) {
+    return this.invoke('gatewayClient:chart', patientId);
+  }
+
+  async clientSaveChart(patientId: string, chart: any, expectedRevision: number) {
+    return this.invoke('gatewayClient:chartSave', patientId, chart, expectedRevision);
+  }
+
+  async clientVisitForAppointment(appointmentId: string) {
+    return this.invoke('gatewayClient:appointmentVisit', appointmentId);
+  }
+
+  async clientOpenVisit(body: any) {
+    return this.invoke('gatewayClient:visitOpen', body);
+  }
+
+  async clientCloseVisit(visitId: string, notes?: string) {
+    return this.invoke('gatewayClient:visitClose', visitId, notes);
+  }
+
+  async clientNotes(patientId: string) {
+    return this.invoke('gatewayClient:notes', patientId);
+  }
+
+  async clientCreateNote(patientId: string, noteText: string, noteType: string) {
+    return this.invoke('gatewayClient:noteCreate', patientId, noteText, noteType);
+  }
+
+  async clientBilling(patientId: string) {
+    return this.invoke('gatewayClient:billing', patientId);
   }
 
   // ==================== Health Check ====================

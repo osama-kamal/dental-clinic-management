@@ -740,6 +740,27 @@ export class DatabaseManager {
           db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_request ON payments(request_id) WHERE request_id IS NOT NULL');
         },
       },
+      {
+        version: 14,
+        up: (db: SqlJsDatabase) => {
+          // The second computer: whether this machine serves the gateway, and which devices may use it.
+          // The gateway used to create its device table on first start; the table belongs to the
+          // schema, so a fresh database has it before anything opens a port.
+          db.run(`CREATE TABLE IF NOT EXISTS gateway_settings (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            enabled INTEGER NOT NULL DEFAULT 0,
+            port INTEGER NOT NULL DEFAULT 47821
+          )`);
+          db.run('INSERT OR IGNORE INTO gateway_settings (id, enabled, port) VALUES (1, 0, 47821)');
+          db.run(`CREATE TABLE IF NOT EXISTS paired_devices (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            revoked_at TEXT
+          )`);
+        },
+      },
     ];
   }
 

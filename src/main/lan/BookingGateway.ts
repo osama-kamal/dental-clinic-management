@@ -11,6 +11,7 @@ import { DentalChartService } from '../services/DentalChartService';
 import { VisitService } from '../services/VisitService';
 import { ClinicalNotesService } from '../services/ClinicalNotesService';
 import { BillingService } from '../services/BillingService';
+import { ClinicSettingsService } from '../services/ClinicSettingsService';
 import { logger } from '../utils/logger';
 
 /**
@@ -84,12 +85,14 @@ export class BookingGateway {
   private visits: VisitService;
   private notes: ClinicalNotesService;
   private billing: BillingService;
+  private settings: ClinicSettingsService;
 
   constructor(private o: GatewayOptions) {
     this.chart = o.chart ?? new DentalChartService(o.db);
     this.visits = o.visits ?? new VisitService(o.db, o.appointments);
     this.notes = o.notes ?? new ClinicalNotesService(o.db);
     this.billing = o.billing ?? new BillingService(o.db);
+    this.settings = new ClinicSettingsService(o.db);
     this.o.db.executeUpdate(
       `CREATE TABLE IF NOT EXISTS paired_devices (
         id TEXT PRIMARY KEY,
@@ -213,6 +216,7 @@ export class BookingGateway {
       const patientChart = /^\/v1\/patients\/([A-Za-z0-9-]{1,64})\/chart$/.exec(url.pathname);
       const patientNotes = /^\/v1\/patients\/([A-Za-z0-9-]{1,64})\/notes$/.exec(url.pathname);
       const visitClose = /^\/v1\/visits\/([A-Za-z0-9-]{1,64})\/close$/.exec(url.pathname);
+      const apptVisit = /^\/v1\/appointments\/([A-Za-z0-9-]{1,64})\/visit$/.exec(url.pathname);
       const patientBilling = /^\/v1\/patients\/([A-Za-z0-9-]{1,64})\/billing$/.exec(url.pathname);
 
       if (route === 'POST /v1/pair') return this.send(res, 200, await this.pair(req));
@@ -223,6 +227,12 @@ export class BookingGateway {
       if (route === 'POST /v1/logout') {
         this.sessions.delete(String(req.headers['x-session'] || ''));
         return this.send(res, 200, { ok: true });
+      }
+      // The clinic's own name and currency, so the second computer labels money the way the clinic does.
+      if (route === 'GET /v1/clinic') {
+        this.userFrom(req, deviceId, ALL);
+        const s = this.settings.getSettings();
+        return this.send(res, 200, { name: s.name, currencyCode: s.currencyCode, currencySymbol: s.currencySymbol });
       }
       if (route === 'GET /v1/patients/search') {
         this.userFrom(req, deviceId, ALL);
@@ -281,6 +291,11 @@ export class BookingGateway {
           createdBy: user.id,
         });
         return this.send(res, 201, visit);
+      }
+      // Whether this booking already has a visit open, so a reloaded screen does not open a second one.
+      if (req.method === 'GET' && apptVisit) {
+        this.userFrom(req, deviceId, CLINICAL);
+        return this.send(res, 200, this.visitFor(apptVisit[1]));
       }
       if (req.method === 'POST' && visitClose) {
         this.userFrom(req, deviceId, CLINICAL);
@@ -371,6 +386,23 @@ export class BookingGateway {
   }
 
   // ---------- projections: fixed shapes, nothing else leaves the host ----------
+  /** The visit opened for a booking, if any. Fixed shape; no other visit fields leave the host. */
+  private visitFor(appointmentId: string) {
+    const v = this.visits.getVisitByAppointment(appointmentId);
+    if (!v) return null;
+    const iso = (d: any) => (d instanceof Date ? d.toISOString() : d ? String(d) : null);
+    return {
+      id: v.id,
+      appointmentId: v.appointmentId || null,
+      patientId: v.patientId,
+      status: v.status,
+      startedAt: iso(v.startedAt),
+      closedAt: iso(v.closedAt),
+      chiefComplaint: v.chiefComplaint || '',
+      notes: v.notes || '',
+    };
+  }
+
   /** Invoices for a patient, as figures only: no line-item editing, no payment action. */
   private billingSummary(patientId: string) {
     const rows = this.o.db.executeQuery<any>(

@@ -192,6 +192,19 @@ describe('the second computer over the gateway (sample data, real TLS on localho
 
     const list: any = await client.visitTreatments(PC1, visit);
     expect((list.data as any[]).length).toBe(1);
+
+    // The same request id again is the same treatment: a retry after a lost answer, not a second one.
+    const retried: any = await client.recordTreatments(PC1, visit, [
+      { code: 'حشو', description: 'حشو كومبوزيت', toothNumber: 26, estimatedCost: 450 },
+    ], 'req-treatment-1');
+    expect(retried.success).toBe(true);
+    const again: any = await client.recordTreatments(PC1, visit, [
+      { code: 'حشو', description: 'حشو كومبوزيت', toothNumber: 26, estimatedCost: 450 },
+    ], 'req-treatment-1');
+    expect(again.success).toBe(true);
+    expect((again.data as any[]).length).toBe(2); // the first treatment and the one recorded above
+    const rows: any = db.executeQuery<any>('SELECT id FROM treatments WHERE request_id = ?', ['req-treatment-1']);
+    expect(rows.length).toBe(1);
   });
 
   test('clinical notes are written and read back', async () => {

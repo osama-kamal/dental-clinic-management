@@ -1353,8 +1353,8 @@ export function setupIpcHandlers(
       return client.visitTreatments(senderOf(event), String(visitId));
     });
 
-    ipcMain.handle('gatewayClient:treatmentRecord', async (event, visitId: string, treatments: any[]) => {
-      return client.recordTreatments(senderOf(event), String(visitId), Array.isArray(treatments) ? treatments : []);
+    ipcMain.handle('gatewayClient:treatmentRecord', async (event, visitId: string, treatments: any[], requestId?: string) => {
+      return client.recordTreatments(senderOf(event), String(visitId), Array.isArray(treatments) ? treatments : [], requestId ? String(requestId) : undefined);
     });
 
     ipcMain.handle('gatewayClient:notes', async (event, patientId: string) => {

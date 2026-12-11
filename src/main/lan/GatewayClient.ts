@@ -265,8 +265,8 @@ export class GatewayClient {
     return this.call(senderId, 'GET', `/v1/visits/${encodeURIComponent(visitId)}/treatments`);
   }
 
-  recordTreatments(senderId: number, visitId: string, treatments: any[]) {
-    return this.call(senderId, 'POST', `/v1/visits/${encodeURIComponent(visitId)}/treatments`, { treatments });
+  recordTreatments(senderId: number, visitId: string, treatments: any[], requestId?: string) {
+    return this.call(senderId, 'POST', `/v1/visits/${encodeURIComponent(visitId)}/treatments`, { treatments, requestId });
   }
 
   notes(senderId: number, patientId: string) {

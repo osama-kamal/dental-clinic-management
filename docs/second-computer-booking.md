@@ -27,6 +27,9 @@ Routes (everything else is 404; there is no generic IPC over the network):
 - POST /v1/visits, POST /v1/visits/:id/close (same)
 - GET /v1/patients/:id/notes, POST /v1/patients/:id/notes (same)
 - GET /v1/patients/:id/billing (same) - invoice figures only, read only
+- GET /v1/visits/:id/treatments, POST /v1/visits/:id/treatments (same) - the work done in the visit;
+  reception bills those same rows, so nothing is typed twice. A recording carries a request id, so a
+  retry after a lost answer is the same treatment and not a second one.
 Reads: all three roles; the medical lists only for Administrator and Dentist.
 Chart saves carry the revision the client last saw. A chart someone else saved meanwhile answers 409, so the
 client resolves it instead of writing over the other edit.
@@ -80,3 +83,8 @@ running, turning it on reports address and port and is remembered, a device can 
    has no record while reception is off.
 3. Installer test on real Windows machines (both PCs).
 4. A real two-PC run: the checks above are one machine, two app instances on localhost.
+5. Open: who picks the stock a treatment used. A treatment recorded during a visit goes in as completed,
+   and its materials leave stock only when someone names the item and quantity - today that is the
+   visit screen on the main computer, which is Administrator work. The doctor's computer records the
+   treatment without materials, so nothing is deducted there. Whether that is a fixed treatment-to-item
+   mapping, the administrator's stock adjustment afterwards, or something else is the clinic's call.

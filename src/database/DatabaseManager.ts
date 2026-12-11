@@ -761,6 +761,20 @@ export class DatabaseManager {
           )`);
         },
       },
+      {
+        version: 15,
+        up: (db: SqlJsDatabase) => {
+          // A treatment recorded from the second computer carries the request it came in with, so a
+          // retry after a lost answer is the same treatment, not a second one (and not a second
+          // deduction of the same materials).
+          const columns = db.exec('PRAGMA table_info(treatments)');
+          const names = columns.length ? columns[0].values.map((row: any) => String(row[1])) : [];
+          if (!names.includes('request_id')) {
+            db.run('ALTER TABLE treatments ADD COLUMN request_id TEXT');
+          }
+          db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_treatments_request ON treatments(request_id) WHERE request_id IS NOT NULL');
+        },
+      },
     ];
   }
 

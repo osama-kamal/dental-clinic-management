@@ -26,10 +26,13 @@ import { useAuth } from '../../context/AuthContext';
 
 const visitStatusLabel: Record<string, string> = { Open: 'مفتوحة', Closed: 'منتهية' };
 
+/** Money on this screen is the clinic's currency, from its own settings. */
+const money = (amount: number, symbol: string) => `${Number(amount || 0).toFixed(2)} ${symbol}`.trim();
+
 /** Invoice line text: code, description, and the tooth when the treatment has one. */
 const describeTreatment = (treatment: any): string =>
   `${treatment.code} - ${treatment.description}${
-    treatment.toothNumber ? ` (Tooth ${treatment.toothNumber})` : ''
+    treatment.toothNumber ? ` (سن ${treatment.toothNumber})` : ''
   }`;
 
 interface InvoiceItem {
@@ -73,6 +76,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState('');
   const [visits, setVisits] = useState<any[]>([]);
+  const [currencySymbol, setCurrencySymbol] = useState('ج.م');
   const [visitId, setVisitId] = useState('');
 
   useEffect(() => {
@@ -83,6 +87,13 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
         const rate = Number((res.data as any).taxRate || 0);
         if (rate > 0) setTaxRate(rate);
       }
+    });
+  }, []);
+
+  useEffect(() => {
+    ipcClient.getClinicSettings().then((res) => {
+      const symbol = (res.data as any)?.currencySymbol;
+      if (res.success && symbol) setCurrencySymbol(symbol);
     });
   }, []);
 
@@ -367,7 +378,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                     />
                   </TableCell>
                   <TableCell align="right">
-                    <Typography fontWeight="bold">${item.total.toFixed(2)}</Typography>
+                    <Typography fontWeight="bold">{money(item.total, currencySymbol)}</Typography>
                   </TableCell>
                   <TableCell align="right">
                     <Button
@@ -421,17 +432,17 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
               <Divider />
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                 <Typography>المجموع الفرعي:</Typography>
-                <Typography fontWeight="bold">${calculateSubtotal().toFixed(2)}</Typography>
+                <Typography fontWeight="bold">{money(calculateSubtotal(), currencySymbol)}</Typography>
               </Box>
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                 <Typography>الضريبة ({taxRate}%):</Typography>
-                <Typography fontWeight="bold">${calculateTax().toFixed(2)}</Typography>
+                <Typography fontWeight="bold">{money(calculateTax(), currencySymbol)}</Typography>
               </Box>
               <Divider />
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                 <Typography variant="h6">الإجمالي:</Typography>
                 <Typography variant="h6" color="primary">
-                  ${calculateTotal().toFixed(2)}
+                  {money(calculateTotal(), currencySymbol)}
                 </Typography>
               </Box>
             </Box>

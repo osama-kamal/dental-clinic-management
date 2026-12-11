@@ -14,6 +14,8 @@ export interface TreatmentInput {
   toothNumber?: number;
   /** Stocked items consumed by the work, deducted when it is recorded as done in a visit. */
   materialsUsed?: MaterialUsage[];
+  /** What this recording came in with, so a retry after a lost answer does not record it twice. */
+  requestId?: string;
 }
 
 export interface MaterialUsage {
@@ -273,8 +275,8 @@ export class TreatmentService {
             `INSERT INTO treatments (
               id, treatment_plan_id, code, description, estimated_cost,
               status, completed_date, completed_by, notes, visit_id, tooth_number,
-              created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              request_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               treatmentId,
               planId,
@@ -287,6 +289,7 @@ export class TreatmentService {
               treatment.notes?.trim() || null,
               visitId,
               treatment.toothNumber ?? null,
+              treatment.requestId ?? null,
               now,
               now,
             ]

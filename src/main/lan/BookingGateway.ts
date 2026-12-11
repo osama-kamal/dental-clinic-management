@@ -308,14 +308,30 @@ export class BookingGateway {
         const body = await this.readJson(req);
         const list = Array.isArray(body.treatments) ? body.treatments.slice(0, 20) : [];
         if (list.length === 0) throw new HttpError(400, 'treatments required');
+        const requestId = this.str(body.requestId, 64) || null;
         const input = list.map((t: any) => ({
           code: this.str(t.code, 40, true),
           description: this.str(t.description, 200, true),
           estimatedCost: Math.max(0, Math.round(Number(t.estimatedCost) || 0)),
           toothNumber: t.toothNumber === undefined || t.toothNumber === null || t.toothNumber === '' ? undefined : Number(t.toothNumber),
           notes: this.str(t.notes, 500) || undefined,
+          requestId: requestId ?? undefined,
         }));
-        this.treatments.addTreatmentsToVisit(visitTreatments[1], input as any, user.id);
+        if (requestId) {
+          const seen = this.o.db.executeQueryOne<any>('SELECT id FROM treatments WHERE request_id = ?', [requestId]);
+          // A retry with the same request id is the same treatment: answer with what is there.
+          if (seen) return this.send(res, 200, this.treatmentRows(visitTreatments[1]));
+        }
+        try {
+          this.treatments.addTreatmentsToVisit(visitTreatments[1], input as any, user.id);
+        } catch (e) {
+          const message = e instanceof Error ? e.message : '';
+          // Two requests raced with the same id; the unique index refused the second one.
+          if (requestId && /UNIQUE|constraint/i.test(message)) {
+            return this.send(res, 200, this.treatmentRows(visitTreatments[1]));
+          }
+          throw e;
+        }
         return this.send(res, 201, this.treatmentRows(visitTreatments[1]));
       }
       // Whether this booking already has a visit open, so a reloaded screen does not open a second one.

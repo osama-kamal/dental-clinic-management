@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -30,6 +30,15 @@ const timeLabel = (iso?: string | null) => {
   const d = new Date(iso);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+/** The stored values stay English; only what a person reads is translated. */
+const TREATMENT_STATUS_LABEL: Record<string, string> = {
+  Planned: 'مخطط',
+  'In Progress': 'قيد التنفيذ',
+  Completed: 'مكتمل',
+  Cancelled: 'ملغي',
+};
+const treatmentStatusLabel = (status: string) => TREATMENT_STATUS_LABEL[status] || status;
+
 const money = (n: number, symbol: string) => `${Number(n || 0).toLocaleString('ar-EG')} ${symbol}`.trim();
 
 interface ClientVisitProps {
@@ -185,6 +194,8 @@ const VisitPanel: React.FC<{ appointmentId: string; patientId: string; dentistId
   const [treatmentNotes, setTreatmentNotes] = useState('');
   const [treatmentError, setTreatmentError] = useState('');
   const [recording, setRecording] = useState(false);
+  // One id per recording attempt: a retry after a lost answer is the same treatment, not a second one.
+  const requestId = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await ipcClient.clientVisitForAppointment(appointmentId);
@@ -219,10 +230,14 @@ const VisitPanel: React.FC<{ appointmentId: string; patientId: string; dentistId
     }
     setRecording(true);
     setTreatmentError('');
-    const res = await ipcClient.clientRecordTreatments(visit.id, [
-      { code: treatmentType, description: treatmentType, toothNumber, estimatedCost, notes: treatmentNotes.trim() || undefined },
-    ]);
+    if (!requestId.current) requestId.current = `${visit.id}-${crypto.randomUUID()}`;
+    const res = await ipcClient.clientRecordTreatments(
+      visit.id,
+      [{ code: treatmentType, description: treatmentType, toothNumber, estimatedCost, notes: treatmentNotes.trim() || undefined }],
+      requestId.current
+    );
     if (res.success) {
+      requestId.current = null;
       setTreatments(Array.isArray(res.data) ? res.data : []);
       setTooth('');
       setCost('');
@@ -329,7 +344,7 @@ const VisitPanel: React.FC<{ appointmentId: string; patientId: string; dentistId
                   {t.description}
                   {t.toothNumber ? ` · سن ${t.toothNumber}` : ''}
                 </Typography>
-                <Typography sx={{ fontSize: 12.5, color: G.textSecondary }}>{t.status}</Typography>
+                <Typography sx={{ fontSize: 12.5, color: G.textSecondary }}>{treatmentStatusLabel(t.status)}</Typography>
               </Box>
             ))
           )}

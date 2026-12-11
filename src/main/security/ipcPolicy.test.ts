@@ -400,6 +400,50 @@ describe('IPC session and role enforcement (real database, real handlers)', () =
     expect((await call(9, 'appointments:search', {})).error).toBe(LOGIN_REQUIRED_MESSAGE);
   });
 
+  test('the front desk bills a visit from a cut-down projection, never the clinical record', async () => {
+    const patient = await call(ADMIN, 'patients:create', {
+      firstName: 'Billing', lastName: 'Check', phone: '01000000001', dateOfBirth: '1990-05-05',
+    });
+    expect(patient.success).toBe(true);
+    const patientId = patient.data.id;
+
+    const visit = await call(DENTIST, 'visits:open', {
+      patientId,
+      dentistId: ids.doc,
+      createdBy: ids.doc,
+      chiefComplaint: 'ألم شديد في الضرس',
+      notes: 'ملاحظة سريرية داخل الزيارة',
+    });
+    expect(visit.success).toBe(true);
+    const visitId = visit.data.id;
+
+    const recorded = await call(DENTIST, 'treatments:addToVisit', visitId, [
+      { code: 'حشو', description: 'حشو كومبوزيت', estimatedCost: 450, toothNumber: 36, notes: 'تفصيل سريري' },
+    ], ids.doc);
+    expect(recorded.success).toBe(true);
+
+    // The receptionist can list the visit and its treatments for the invoice...
+    const visits = await call(RECEPTION, 'billing:visitsForPatient', patientId);
+    expect(visits.success).toBe(true);
+    expect(visits.data).toHaveLength(1);
+    expect(Object.keys(visits.data[0]).sort()).toEqual(['closedAt', 'dentistName', 'id', 'startedAt', 'status']);
+    expect(visits.data[0].id).toBe(visitId);
+
+    const treatments = await call(RECEPTION, 'billing:treatmentsForVisit', visitId);
+    expect(treatments.success).toBe(true);
+    expect(treatments.data).toHaveLength(1);
+    expect(treatments.data[0]).toMatchObject({
+      code: 'حشو', description: 'حشو كومبوزيت', toothNumber: 36, cost: 450, status: 'Completed', invoiced: false,
+    });
+    expect(Object.keys(treatments.data[0]).sort()).toEqual(
+      ['code', 'cost', 'description', 'id', 'invoiced', 'status', 'toothNumber']
+    );
+
+    // ...while the clinical channels behind it stay shut to that role.
+    expect((await call(RECEPTION, 'visits:getByPatient', patientId)).error).toBe(DENIED_MESSAGE);
+    expect((await call(RECEPTION, 'treatments:getByVisit', visitId)).error).toBe(DENIED_MESSAGE);
+  });
+
   test('first-run setup works only on an empty database', async () => {
     expect((await call(ANON, 'auth:needsSetup')).data).toBe(false);
     const res = await call(ANON, 'auth:setupAdmin', { username: 'evil', password: 'password123', firstName: 'x', lastName: 'y' });

@@ -108,8 +108,10 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
   useEffect(() => {
     if (treatmentPlanId || !patientId) return;
     (async () => {
+      // The billing projection: the same treatments, cut down to what an invoice line needs,
+      // so this screen works for the front desk without opening the clinical record.
       const res = visitId
-        ? await ipcClient.getTreatmentsByVisit(visitId)
+        ? await ipcClient.getTreatmentsForVisitBilling(visitId)
         : await ipcClient.getTreatmentsByPatient(patientId);
       if (!res.success || !Array.isArray(res.data)) return;
       const treatments: any[] = visitId
@@ -122,8 +124,8 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
             treatmentId: t.id,
             description: describeTreatment(t),
             quantity: 1,
-            unitPrice: t.estimatedCost,
-            total: t.estimatedCost,
+            unitPrice: t.cost ?? t.estimatedCost,
+            total: t.cost ?? t.estimatedCost,
           }))
       );
     })();
@@ -136,7 +138,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
       return;
     }
     (async () => {
-      const res = await ipcClient.getVisitsByPatient(patientId);
+      const res = await ipcClient.getVisitsForBilling(patientId);
       if (res.success && Array.isArray(res.data)) setVisits(res.data);
     })();
   }, [patientId]);

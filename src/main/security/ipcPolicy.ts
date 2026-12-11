@@ -130,9 +130,12 @@ export const ROLE_ALLOW: Record<string, string[]> = {
     'followUps:setWaitingStatus',
     'followUps:createRecall',
     'followUps:setRecallStatus',
-    // collecting money on an existing invoice
+    // billing a visit: the invoice, and the two read-only projections it fills from
+    // (visits and treatments cut down to what an invoice line needs, never the clinical record)
     'billing:searchInvoices',
     'billing:getInvoice',
+    'billing:visitsForPatient',
+    'billing:treatmentsForVisit',
     'billing:createInvoice',
     'billing:recordPayment',
     'billing:paymentByRequest',

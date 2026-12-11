@@ -243,6 +243,16 @@ export class IpcClient {
     return this.invoke('visits:getByPatient', patientId);
   }
 
+  /** Visits as the invoice screen sees them: schedule and status only, no clinical record. */
+  async getVisitsForBilling(patientId: string) {
+    return this.invoke('billing:visitsForPatient', patientId);
+  }
+
+  /** Treatments recorded in a visit, cut down to invoice lines. */
+  async getTreatmentsForVisitBilling(visitId: string) {
+    return this.invoke('billing:treatmentsForVisit', visitId);
+  }
+
   async getOpenVisits() {
     return this.invoke('visits:getOpen');
   }

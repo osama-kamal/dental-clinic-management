@@ -787,6 +787,59 @@ export function setupIpcHandlers(
     }
   });
 
+  // What the front desk needs in order to bill a visit, and nothing more: no complaint, no
+  // visit notes, no diagnosis, no clinical note. The clinical record stays behind
+  // visits:*/treatments:* and is not reachable from the receptionist role.
+  ipcMain.handle('billing:visitsForPatient', async (event, patientId: string) => {
+    try {
+      const visits = visitService.getVisitsByPatient(patientId);
+      return {
+        success: true,
+        data: visits.map((visit: any) => ({
+          id: visit.id,
+          startedAt: visit.startedAt,
+          closedAt: visit.closedAt ?? null,
+          status: visit.status,
+          dentistName: visit.dentistName ?? null,
+        })),
+      };
+    } catch (error) {
+      logger.error('List visits for billing failed', { error, patientId });
+      return { success: false, error: String(error) };
+    }
+  });
+
+  // The treatments recorded in a visit, cut down to what an invoice line needs. Cancelled
+  // treatments are left out; `invoiced` says whether one already sits on an invoice, so the
+  // front desk does not bill the same work twice.
+  ipcMain.handle('billing:treatmentsForVisit', async (event, visitId: string) => {
+    try {
+      const treatments = treatmentService.getTreatmentsByVisit(visitId);
+      const invoicedIds = new Set(
+        dbManager
+          .executeQuery<any>('SELECT treatment_id FROM invoice_items WHERE treatment_id IS NOT NULL')
+          .map((row) => row.treatment_id)
+      );
+      return {
+        success: true,
+        data: treatments
+          .filter((treatment: any) => treatment.status !== 'Cancelled')
+          .map((treatment: any) => ({
+            id: treatment.id,
+            code: treatment.code,
+            description: treatment.description,
+            toothNumber: treatment.toothNumber ?? null,
+            cost: treatment.estimatedCost,
+            status: treatment.status,
+            invoiced: invoicedIds.has(treatment.id),
+          })),
+      };
+    } catch (error) {
+      logger.error('List treatments for billing failed', { error, visitId });
+      return { success: false, error: String(error) };
+    }
+  });
+
   // ==================== Inventory Handlers ====================
   ipcMain.handle('inventory:createItem', async (event, itemData: any, createdBy: string) => {
     try {

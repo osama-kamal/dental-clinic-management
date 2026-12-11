@@ -293,6 +293,24 @@ describe('booking gateway (sample data, real TLS on localhost)', () => {
     expect(empty.status).toBe(400);
   });
 
+  test('the doctor sees the payment status of the booking, read only; reception cannot use that route', async () => {
+    const now = new Date().toISOString();
+    db.executeUpdate(
+      `INSERT INTO invoices (id, invoice_number, patient_id, subtotal, tax_rate, tax_amount, discount_amount, total_amount, amount_paid, balance, status, due_date, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ['inv-gw', 'INV-GW-1', patientId, 900, 0, 0, 0, 900, 100, 800, 'Partial', null, dentistId, now, now]
+    );
+
+    const read = await req('GET', `/v1/patients/${patientId}/billing`, { token: deviceToken, session: sessions.doc });
+    expect(read.status).toBe(200);
+    expect(read.json.length).toBe(1);
+    expect(read.json[0]).toMatchObject({ invoiceNumber: 'INV-GW-1', total: 900, paid: 100, balance: 800, status: 'Partial' });
+
+    expect((await req('GET', `/v1/patients/${patientId}/billing`, { token: deviceToken, session: sessions.rec })).status).toBe(403);
+    // No route here takes money or changes an invoice.
+    expect((await req('POST', `/v1/patients/${patientId}/billing`, { token: deviceToken, session: sessions.doc, body: { amount: 50 } })).status).toBe(404);
+  });
+
   test('no other part of the app is reachable: billing, inventory, users, backup, generic IPC all 404', async () => {
     for (const p of ['/v1/invoices', '/v1/inventory', '/v1/users', '/v1/backup', '/ipc/inventory:search', '/v1/patients', '/v1/diagnoses', '/']) {
       const r = await req('GET', p, { token: deviceToken, session: sessions.adm });

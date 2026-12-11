@@ -10,6 +10,7 @@ import { PatientService } from '../services/PatientService';
 import { DentalChartService } from '../services/DentalChartService';
 import { VisitService } from '../services/VisitService';
 import { ClinicalNotesService } from '../services/ClinicalNotesService';
+import { BillingService } from '../services/BillingService';
 import { logger } from '../utils/logger';
 
 /**
@@ -50,6 +51,7 @@ export interface GatewayOptions {
   chart?: DentalChartService;
   visits?: VisitService;
   notes?: ClinicalNotesService;
+  billing?: BillingService;
   /** Where the certificate and key live (inside the app's data folder). */
   certDir: string;
 }
@@ -81,11 +83,13 @@ export class BookingGateway {
   private chart: DentalChartService;
   private visits: VisitService;
   private notes: ClinicalNotesService;
+  private billing: BillingService;
 
   constructor(private o: GatewayOptions) {
     this.chart = o.chart ?? new DentalChartService(o.db);
     this.visits = o.visits ?? new VisitService(o.db, o.appointments);
     this.notes = o.notes ?? new ClinicalNotesService(o.db);
+    this.billing = o.billing ?? new BillingService(o.db);
     this.o.db.executeUpdate(
       `CREATE TABLE IF NOT EXISTS paired_devices (
         id TEXT PRIMARY KEY,
@@ -209,6 +213,7 @@ export class BookingGateway {
       const patientChart = /^\/v1\/patients\/([A-Za-z0-9-]{1,64})\/chart$/.exec(url.pathname);
       const patientNotes = /^\/v1\/patients\/([A-Za-z0-9-]{1,64})\/notes$/.exec(url.pathname);
       const visitClose = /^\/v1\/visits\/([A-Za-z0-9-]{1,64})\/close$/.exec(url.pathname);
+      const patientBilling = /^\/v1\/patients\/([A-Za-z0-9-]{1,64})\/billing$/.exec(url.pathname);
 
       if (route === 'POST /v1/pair') return this.send(res, 200, await this.pair(req));
 
@@ -281,6 +286,12 @@ export class BookingGateway {
         this.userFrom(req, deviceId, CLINICAL);
         const body = await this.readJson(req);
         return this.send(res, 200, this.visits.closeVisit(visitClose[1], { notes: body.notes ? String(body.notes).slice(0, 2000) : undefined }));
+      }
+      // Payment status as the doctor needs to see it: what was charged and what is still due.
+      // Read only - there is no route here that takes, changes or reverses a payment.
+      if (req.method === 'GET' && patientBilling) {
+        this.userFrom(req, deviceId, CLINICAL);
+        return this.send(res, 200, this.billingSummary(patientBilling[1]));
       }
       if (req.method === 'GET' && patientNotes) {
         this.userFrom(req, deviceId, CLINICAL);
@@ -360,6 +371,24 @@ export class BookingGateway {
   }
 
   // ---------- projections: fixed shapes, nothing else leaves the host ----------
+  /** Invoices for a patient, as figures only: no line-item editing, no payment action. */
+  private billingSummary(patientId: string) {
+    const rows = this.o.db.executeQuery<any>(
+      `SELECT id, invoice_number, total_amount, amount_paid, balance, status, created_at
+       FROM invoices WHERE patient_id = ? ORDER BY created_at DESC`,
+      [patientId]
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      invoiceNumber: r.invoice_number,
+      date: r.created_at,
+      total: Number(r.total_amount || 0),
+      paid: Number(r.amount_paid || 0),
+      balance: Number(r.balance || 0),
+      status: r.status,
+    }));
+  }
+
   private searchPatients(q: string) {
     const term = q.trim().slice(0, 60);
     if (term.length < 2) return [];

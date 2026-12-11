@@ -511,7 +511,7 @@ export function setupIpcHandlers(
       // flag treatments that are already on an invoice so the invoice form doesn't bill them twice
       const invoicedIds = new Set(
         dbManager
-          .executeQuery<any>('SELECT treatment_id FROM invoice_items WHERE treatment_id IS NOT NULL')
+          .executeQuery<any>('SELECT treatment_id FROM invoice_items WHERE treatment_id IS NOT NULL AND detached_at IS NULL')
           .map((r) => r.treatment_id)
       );
       const data = plans.map((plan: any) => ({
@@ -604,7 +604,7 @@ export function setupIpcHandlers(
       const treatments = treatmentService.getTreatmentsByVisit(visitId);
       const invoicedIds = new Set(
         dbManager
-          .executeQuery<any>('SELECT treatment_id FROM invoice_items WHERE treatment_id IS NOT NULL')
+          .executeQuery<any>('SELECT treatment_id FROM invoice_items WHERE treatment_id IS NOT NULL AND detached_at IS NULL')
           .map((r) => r.treatment_id)
       );
       return {
@@ -817,7 +817,7 @@ export function setupIpcHandlers(
       const treatments = treatmentService.getTreatmentsByVisit(visitId);
       const invoicedIds = new Set(
         dbManager
-          .executeQuery<any>('SELECT treatment_id FROM invoice_items WHERE treatment_id IS NOT NULL')
+          .executeQuery<any>('SELECT treatment_id FROM invoice_items WHERE treatment_id IS NOT NULL AND detached_at IS NULL')
           .map((row) => row.treatment_id)
       );
       return {

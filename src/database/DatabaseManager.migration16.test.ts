@@ -54,6 +54,7 @@ describe('migration 16 on an upgraded database', () => {
   /** Take a current database back to the state just before migration 16. */
   const downgrade = (db: DatabaseManager) => {
     db.executeUpdate('DROP INDEX IF EXISTS idx_invoice_items_treatment');
+    db.executeUpdate('DROP INDEX IF EXISTS idx_invoice_items_treatment_live');
     // Back to the last version before the one-invoice-per-treatment rule: the migration runner
     // starts from the highest recorded version, so every later row goes too.
     db.executeUpdate('DELETE FROM schema_version WHERE version >= 16');
@@ -72,7 +73,7 @@ describe('migration 16 on an upgraded database', () => {
 
     const upgraded = new DatabaseManager(file);
     await upgraded.initialize();
-    expect(indexes(upgraded)).toContain('idx_invoice_items_treatment');
+    expect(indexes(upgraded)).toContain('idx_invoice_items_treatment_live');
   });
 
   test('historical duplicate links do not break startup and keep their own amounts', async () => {
@@ -87,7 +88,7 @@ describe('migration 16 on an upgraded database', () => {
 
     const upgraded = new DatabaseManager(file);
     await expect(upgraded.initialize()).resolves.toBeUndefined();
-    expect(indexes(upgraded)).not.toContain('idx_invoice_items_treatment');
+    expect(indexes(upgraded)).not.toContain('idx_invoice_items_treatment_live');
     const lines = upgraded.executeQuery<any>(
       "SELECT id, invoice_id, total_price FROM invoice_items WHERE treatment_id = 'treatment-dup' ORDER BY id"
     );

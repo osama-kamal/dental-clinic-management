@@ -511,6 +511,53 @@ describe('IPC session and role enforcement (real database, real handlers)', () =
     expect(withoutIndex.success).toBe(false);
   });
 
+  test('cancelling an invoice releases its treatments, and the cancelled invoice keeps its lines', async () => {
+    const patient = await call(ADMIN, 'patients:create', {
+      firstName: 'Cancel', lastName: 'Check', phone: '01000000003', dateOfBirth: '1992-03-03',
+    });
+    const patientId = patient.data.id;
+    const visit = await call(DENTIST, 'visits:open', { patientId, dentistId: ids.doc, createdBy: ids.doc });
+    const visitId = visit.data.id;
+    await call(DENTIST, 'treatments:addToVisit', visitId, [
+      { code: 'خلع', description: 'خلع ضرس', estimatedCost: 300, toothNumber: 46 },
+    ], ids.doc);
+    const treatmentId = (await call(RECEPTION, 'billing:treatmentsForVisit', visitId)).data[0].id;
+
+    const first = await call(RECEPTION, 'billing:createInvoice', {
+      patientId, treatmentIds: [treatmentId], taxRate: 0,
+    }, ids.rec);
+    expect(first.success).toBe(true);
+    expect((await call(RECEPTION, 'billing:treatmentsForVisit', visitId)).data[0].invoiced).toBe(true);
+
+    const cancelled = await call(ADMIN, 'billing:cancelInvoice', first.data.id, 'اتعملت بالغلط', ids.adm);
+    expect(cancelled.success).toBe(true);
+
+    // The cancelled invoice still shows what it contained.
+    const archived = await call(ADMIN, 'billing:getInvoice', first.data.id);
+    expect(archived.success).toBe(true);
+    expect(archived.data.items).toHaveLength(1);
+    expect(archived.data.items[0]).toMatchObject({ treatmentId, description: 'خلع ضرس', totalPrice: 300 });
+    expect(archived.data.status).toBe('Cancelled');
+
+    // The treatment is billable again, and the front desk sees it as not invoiced.
+    expect((await call(RECEPTION, 'billing:treatmentsForVisit', visitId)).data[0].invoiced).toBe(false);
+    const second = await call(RECEPTION, 'billing:createInvoice', {
+      patientId, treatmentIds: [treatmentId], taxRate: 0,
+    }, ids.rec);
+    expect(second.success).toBe(true);
+
+    // No history was rewritten: both lines are still there, the old one marked detached.
+    const lines = db.executeQuery<any>(
+      'SELECT invoice_id, total_price, detached_at FROM invoice_items WHERE treatment_id = ? ORDER BY total_price',
+      [treatmentId]
+    );
+    expect(lines).toHaveLength(2);
+    expect(lines[0].invoice_id).toBe(first.data.id);
+    expect(lines[0].detached_at).toBeTruthy();
+    expect(lines[1].invoice_id).toBe(second.data.id);
+    expect(lines[1].detached_at).toBeNull();
+  });
+
   test('first-run setup works only on an empty database', async () => {
     expect((await call(ANON, 'auth:needsSetup')).data).toBe(false);
     const res = await call(ANON, 'auth:setupAdmin', { username: 'evil', password: 'password123', firstName: 'x', lastName: 'y' });

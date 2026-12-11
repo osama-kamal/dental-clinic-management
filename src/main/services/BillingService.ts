@@ -89,7 +89,7 @@ export class BillingService {
           }
 
           const alreadyInvoiced = this.db.executeQueryOne<any>(
-            'SELECT invoice_id FROM invoice_items WHERE treatment_id = ?',
+            'SELECT invoice_id FROM invoice_items WHERE treatment_id = ? AND detached_at IS NULL',
             [treatmentId]
           );
           if (alreadyInvoiced) {
@@ -591,19 +591,32 @@ export class BillingService {
     }
 
     const now = new Date().toISOString();
-    this.db.executeUpdate(
-      `UPDATE invoices
-          SET status = 'Cancelled', cancel_reason = ?, cancelled_at = ?, cancelled_by = ?,
-              balance = 0, updated_at = ?
-        WHERE id = ?`,
-      [reason.trim(), now, userId, now, invoiceId]
-    );
+    let released = 0;
+    this.db.executeTransaction(() => {
+      // The cancelled invoice keeps its lines; they simply stop holding the treatments, so those
+      // treatments can be billed again on a new invoice.
+      this.db.executeUpdate(
+        'UPDATE invoice_items SET detached_at = ? WHERE invoice_id = ? AND detached_at IS NULL',
+        [now, invoiceId]
+      );
+      released = this.db.executeQueryOne<any>(
+        'SELECT COUNT(*) AS n FROM invoice_items WHERE invoice_id = ? AND detached_at = ?',
+        [invoiceId, now]
+      )?.n ?? 0;
+      this.db.executeUpdate(
+        `UPDATE invoices
+            SET status = 'Cancelled', cancel_reason = ?, cancelled_at = ?, cancelled_by = ?,
+                balance = 0, updated_at = ?
+          WHERE id = ?`,
+        [reason.trim(), now, userId, now, invoiceId]
+      );
+    });
 
     this.writeAudit(
       'invoice',
       invoiceId,
       'invoice_cancelled',
-      { reason: reason.trim(), totalAmount: invoice.totalAmount, status: invoice.status },
+      { reason: reason.trim(), totalAmount: invoice.totalAmount, status: invoice.status, releasedTreatments: Number(released) },
       userId
     );
 

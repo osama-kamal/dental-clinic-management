@@ -809,6 +809,33 @@ export class DatabaseManager {
           )`);
         },
       },
+      {
+        version: 18,
+        up: (db: SqlJsDatabase) => {
+          // Cancelling an invoice releases its treatments so they can be billed again, while the
+          // cancelled invoice keeps its own lines as the archive of what it contained. The line
+          // keeps its treatment id; detached_at says it no longer holds that treatment.
+          const columns = db.exec('PRAGMA table_info(invoice_items)');
+          const names = columns.length ? columns[0].values.map((row: any) => String(row[1])) : [];
+          if (!names.includes('detached_at')) {
+            db.run('ALTER TABLE invoice_items ADD COLUMN detached_at TEXT');
+          }
+          db.run('DROP INDEX IF EXISTS idx_invoice_items_treatment');
+          const dupes = db.exec(
+            'SELECT treatment_id FROM invoice_items WHERE detached_at IS NULL GROUP BY treatment_id HAVING COUNT(*) > 1'
+          );
+          const count = dupes.length ? dupes[0].values.length : 0;
+          if (count > 0) {
+            console.warn(
+              `Skipped the one-treatment-one-invoice index: ${count} treatment(s) already sit on more than one live invoice`
+            );
+            return;
+          }
+          db.run(
+            'CREATE UNIQUE INDEX IF NOT EXISTS idx_invoice_items_treatment_live ON invoice_items(treatment_id) WHERE detached_at IS NULL'
+          );
+        },
+      },
     ];
   }
 

@@ -132,8 +132,15 @@ code {
   min-width: 220px;
 }
 
-/* Diagnosis sheet: printing shows only the sheet, not the app around it. */
+/* Printing shows only the paper, not the app around it: the diagnosis sheet, or the receipt
+   that is open in front of the person. Everything else - the sidebar, the top bar, the dialog's
+   backdrop and its buttons - is not part of either. */
 @media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
   body * {
     visibility: hidden;
   }
@@ -149,6 +156,42 @@ code {
     width: 100%;
     padding: 24px;
     color: #111;
+  }
+
+  /* The receipt is the invoice that is open in its dialog. The dialog itself is only a frame,
+     so it is flattened instead of printed as a window. */
+  #invoice-content,
+  #invoice-content * {
+    visibility: visible;
+  }
+  #invoice-content {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    color: #111;
+  }
+  .MuiDialog-root,
+  .MuiDialog-container,
+  .MuiDialog-paper,
+  .MuiDialog-paperScrollPaper,
+  .MuiDialog-paperScrollBody,
+  .MuiDialogContent-root,
+  .MuiBackdrop-root {
+    position: static !important;
+    overflow: visible !important;
+    max-height: none !important;
+    max-width: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
   }
 }
 

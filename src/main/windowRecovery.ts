@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, dialog } from 'electron';
 import { logger } from './utils/logger';
 
 /**
@@ -73,6 +73,20 @@ export function watchWindow(win: BrowserWindow, label: string): () => void {
       logger.error('Window keeps stopping; asking for a restart', { label, reason, reloads: reloadTimes.length });
       clearGrace();
       showNotice(win, GIVE_UP_TEXT, '#7f1d1d');
+      // The page may be the thing that keeps dying, so the last word is a native box that the
+      // window can still show when there is no page left to draw in.
+      try {
+        void dialog.showMessageBox(win, {
+          type: 'warning',
+          title: 'البرنامج محتاج إعادة تشغيل',
+          message: 'الشاشة وقفت عن الاستجابة أكتر من مرة.',
+          detail: 'اقفل البرنامج وافتحه تاني. البيانات اللي اتحفظت مش هتتأثر.',
+          buttons: ['تمام'],
+          noLink: true,
+        });
+      } catch (error) {
+        logger.error('Could not show the restart prompt', { label, error });
+      }
       return;
     }
     reloadTimes.push(now);

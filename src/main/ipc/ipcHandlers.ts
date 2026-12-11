@@ -16,6 +16,7 @@ import { ClinicalNotesService } from '../services/ClinicalNotesService';
 import { DentalChartService } from '../services/DentalChartService';
 import { VisitService } from '../services/VisitService';
 import { BackupService } from '../services/BackupService';
+import { InvoicePrintService } from '../services/InvoicePrintService';
 import { GatewayHost } from '../lan/GatewayHost';
 import { GatewayClient } from '../lan/GatewayClient';
 import { logger } from '../utils/logger';
@@ -758,6 +759,14 @@ export function setupIpcHandlers(
   });
 
   ipcMain.handle('billing:generatePDF', async (event, invoiceId: string) => {
+    // Chromium draws the receipt, so the Arabic is shaped and the labels are the clinic's own.
+    // PDFKit stays behind it: a receipt the clinic can hand out beats a failed export.
+    try {
+      const pdfBuffer = await new InvoicePrintService(dbManager, billingService).renderPdf(invoiceId);
+      return { success: true, data: pdfBuffer };
+    } catch (error) {
+      logger.warn('Chromium receipt failed, falling back to PDFKit', { error });
+    }
     try {
       const pdfBuffer = await billingService.generateInvoicePDF(invoiceId);
       return { success: true, data: pdfBuffer };

@@ -19,6 +19,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ipcClient } from '../../api/ipcClient';
 import { G } from '../../theme/green';
 import { ChangePasswordDialog } from '../settings/ChangePasswordDialog';
+import { BackupReminderBanner, BackupStatusChip } from '../settings/BackupReminder';
 
 const SIDEBAR_WIDTH = 220;
 
@@ -284,9 +285,11 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
             </IconButton>
           )}
           <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>{current?.label || 'لوحة التحكم'}</Typography>
+          <Box sx={{ marginInlineStart: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
+            <BackupStatusChip refreshKey={currentPage} />
+          </Box>
           <Box
             sx={{
-              marginInlineStart: 'auto',
               fontSize: 12,
               color: G.textSecondary,
               bgcolor: G.pageAlt,
@@ -303,6 +306,11 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
         </Box>
 
         <Box component="main" sx={{ flex: 1, minHeight: 0, overflow: 'auto', p: { xs: '12px 12px 20px', md: '16px 20px' } }}>
+          <BackupReminderBanner
+            refreshKey={currentPage}
+            canOpenSettings={user?.role === 'Administrator' || user?.role === 'Dentist'}
+            onOpenSettings={() => onNavigate('settings')}
+          />
           {children}
         </Box>
       </Box>

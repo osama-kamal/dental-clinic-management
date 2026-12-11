@@ -3,6 +3,7 @@ import path from 'path';
 import { DatabaseManager } from '../database/DatabaseManager';
 import { setupIpcHandlers } from './ipc/ipcHandlers';
 import { BackupService } from './services/BackupService';
+import { watchWindow } from './windowRecovery';
 import { GatewayHost } from './lan/GatewayHost';
 import { GatewayClient } from './lan/GatewayClient';
 import { logger } from './utils/logger';
@@ -31,6 +32,10 @@ async function createWindow() {
   } else {
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
   }
+
+  // A window that stops answering comes back by itself instead of waiting for someone to
+  // press the Windows key. The same watcher serves the doctor's client window.
+  watchWindow(mainWindow, 'main');
 
   mainWindow.on('closed', () => {
     mainWindow = null;

@@ -1,0 +1,120 @@
+import { BrowserWindow } from 'electron';
+import { logger } from './utils/logger';
+
+/**
+ * How long a window is allowed to stay unresponsive before it is reloaded.
+ *
+ * Chromium fires `unresponsive` for a renderer that has stopped answering; a window that comes
+ * back on its own within this time is left alone, so a slow screen is not thrown away.
+ */
+const GRACE_MS = 2000;
+
+/** Automatic reloads are capped: a window that keeps dying needs a person, not a loop. */
+const MAX_RELOADS = 3;
+const RELOAD_WINDOW_MS = 10 * 60 * 1000;
+
+const NOTICE_TEXT =
+  'تم إعادة تحميل الشاشة لأن البرنامج توقف عن الاستجابة. أي حاجة كانت اتحفظت قبل كده موجودة زي ما هي.';
+
+const GIVE_UP_TEXT =
+  'الشاشة وقفت عن الاستجابة أكتر من مرة. اقفل البرنامج وافتحه تاني، والبيانات المحفوظة مش هتتأثر.';
+
+/**
+ * A banner inside the page itself.
+ *
+ * It is written straight into the document rather than through React, because the reload it
+ * follows may have been caused by the renderer being killed, and the page has to say what
+ * happened before the app has finished starting up.
+ */
+function showNotice(win: BrowserWindow, text: string, background: string): void {
+  const script = `(function () {
+    if (document.getElementById('reload-notice')) return;
+    var d = document.createElement('div');
+    d.id = 'reload-notice';
+    d.setAttribute('dir', 'rtl');
+    d.textContent = ${JSON.stringify(text)};
+    d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:${background};color:#fff;font-family:Tahoma,Arial,sans-serif;font-size:13px;padding:10px 16px;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.25)';
+    var b = document.createElement('button');
+    b.textContent = 'تمام';
+    b.style.cssText = 'margin-inline-start:12px;background:#fff;color:#7c2d12;border:0;border-radius:6px;padding:3px 10px;font-family:inherit;font-size:12px;cursor:pointer';
+    b.onclick = function () { d.remove(); };
+    d.appendChild(b);
+    document.body.appendChild(d);
+  })();`;
+  win.webContents.executeJavaScript(script).catch(() => undefined);
+}
+
+/**
+ * Keeps a window alive by itself.
+ *
+ * An unresponsive renderer gets a short grace period and is then reloaded; a renderer that is
+ * gone is reloaded straight away. Everything the app has already saved lives in the main
+ * process, so a reload costs the screen, not the data. Returns a function that stops watching.
+ */
+export function watchWindow(win: BrowserWindow, label: string): () => void {
+  let graceTimer: NodeJS.Timeout | null = null;
+  let recovering = false;
+  let reloadTimes: number[] = [];
+
+  const clearGrace = () => {
+    if (graceTimer) {
+      clearTimeout(graceTimer);
+      graceTimer = null;
+    }
+  };
+
+  const recover = (reason: string) => {
+    if (recovering || win.isDestroyed()) return;
+    const now = Date.now();
+    reloadTimes = reloadTimes.filter((at) => now - at < RELOAD_WINDOW_MS);
+    if (reloadTimes.length >= MAX_RELOADS) {
+      // Three reloads did not fix it. Reloading again would only hide the problem from the person
+      // sitting in front of it, so say what to do instead.
+      logger.error('Window keeps stopping; asking for a restart', { label, reason, reloads: reloadTimes.length });
+      clearGrace();
+      showNotice(win, GIVE_UP_TEXT, '#7f1d1d');
+      return;
+    }
+    reloadTimes.push(now);
+    recovering = true;
+    clearGrace();
+    logger.warn('Reloading a window that stopped responding', { label, reason, reload: reloadTimes.length });
+    win.webContents.once('did-finish-load', () => {
+      showNotice(win, NOTICE_TEXT, '#b45309');
+      recovering = false;
+    });
+    try {
+      win.webContents.reload();
+    } catch (error) {
+      logger.error('Could not reload the window', { label, error });
+      recovering = false;
+    }
+  };
+
+  const onUnresponsive = () => {
+    logger.warn('Window stopped responding', { label });
+    clearGrace();
+    graceTimer = setTimeout(() => recover('unresponsive'), GRACE_MS);
+  };
+
+  const onResponsive = () => {
+    logger.info('Window answered again', { label });
+    clearGrace();
+  };
+
+  const onGone = (_event: unknown, details: { reason?: string }) => {
+    logger.error('Render process gone', { label, reason: details?.reason });
+    recover(`render-process-gone:${details?.reason || 'unknown'}`);
+  };
+
+  win.on('unresponsive', onUnresponsive);
+  win.on('responsive', onResponsive);
+  win.webContents.on('render-process-gone', onGone as any);
+
+  return () => {
+    clearGrace();
+    win.off('unresponsive', onUnresponsive);
+    win.off('responsive', onResponsive);
+    win.webContents.off('render-process-gone', onGone as any);
+  };
+}

@@ -72,6 +72,7 @@ export const DiagnosesPanel: React.FC<DiagnosesPanelProps> = ({ patientId, patie
   const [visitId, setVisitId] = useState('');
   const [details, setDetails] = useState('');
   const [formError, setFormError] = useState('');
+  const [clinic, setClinic] = useState<any>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -92,6 +93,13 @@ export const DiagnosesPanel: React.FC<DiagnosesPanelProps> = ({ patientId, patie
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    (async () => {
+      const res = await ipcClient.getClinicSettings();
+      if (res.success && res.data) setClinic(res.data);
+    })();
+  }, []);
 
   const visitDate = (id?: string) => {
     const visit = visits.find((v) => v.id === id);
@@ -319,9 +327,16 @@ export const DiagnosesPanel: React.FC<DiagnosesPanelProps> = ({ patientId, patie
         )}
       </Paper>
 
-      {/* Print sheet: only this block is printed. */}
+      {/* Print sheet: only this block is printed. It carries the clinic's own name, because a
+          sheet the patient takes home has to say where it came from. */}
       <Box className="diagnoses-print" sx={{ display: 'none' }}>
-        <Typography sx={{ fontSize: 18, fontWeight: 700, mb: 1 }}>تشخيصات {patientName}</Typography>
+        <Typography sx={{ fontSize: 16, fontWeight: 700, color: '#14532d' }}>{clinic.name || 'عيادة الأسنان'}</Typography>
+        {(clinic.address || clinic.phone) && (
+          <Typography sx={{ fontSize: 11, color: '#555', mb: 1.5 }}>
+            {[clinic.address, clinic.phone].filter(Boolean).join(' · ')}
+          </Typography>
+        )}
+        <Typography sx={{ fontSize: 18, fontWeight: 700, mb: 1 }}>تشخيصات: {patientName}</Typography>
         <Typography sx={{ fontSize: 12, mb: 2 }}>طُبعت في {formatArabicDate(new Date().toISOString())}</Typography>
         {rows.map((row) => (
           <Box key={`p-${row.id}`} sx={{ mb: 1.2, borderBottom: '1px solid #ddd', pb: 0.8 }}>

@@ -444,6 +444,66 @@ describe('IPC session and role enforcement (real database, real handlers)', () =
     expect((await call(RECEPTION, 'treatments:getByVisit', visitId)).error).toBe(DENIED_MESSAGE);
   });
 
+  test('an invoice charges the recorded treatment, whatever the request says', async () => {
+    const patient = await call(ADMIN, 'patients:create', {
+      firstName: 'Price', lastName: 'Check', phone: '01000000002', dateOfBirth: '1991-02-02',
+    });
+    const patientId = patient.data.id;
+    const visit = await call(DENTIST, 'visits:open', { patientId, dentistId: ids.doc, createdBy: ids.doc });
+    const visitId = visit.data.id;
+    await call(DENTIST, 'treatments:addToVisit', visitId, [
+      { code: 'حشو', description: 'حشو كومبوزيت', estimatedCost: 450, toothNumber: 36 },
+    ], ids.doc);
+    const list = await call(RECEPTION, 'billing:treatmentsForVisit', visitId);
+    const treatmentId = list.data[0].id;
+
+    // A crafted payload: a made-up price, description, quantity, subtotal and tax rate, plus a
+    // hand-typed line that names no treatment at all.
+    const forged = await call(RECEPTION, 'billing:createInvoice', {
+      patientId,
+      treatmentIds: [treatmentId],
+      items: [
+        { treatmentId, description: 'بند مخترع', quantity: 9, unitPrice: 1, total: 9 },
+        { description: 'بند يدوي بلا علاج', quantity: 1, unitPrice: 5000, total: 5000 },
+      ],
+      subtotal: 1,
+      taxAmount: 0,
+      total: 1,
+      taxRate: 0,
+    }, ids.rec);
+    expect(forged.success).toBe(true);
+
+    const stored = db.executeQueryOne<any>('SELECT * FROM invoices WHERE id = ?', [forged.data.id]);
+    expect(stored.subtotal).toBe(450);
+    expect(stored.total_amount).toBe(450);
+    const lines = db.executeQuery<any>('SELECT * FROM invoice_items WHERE invoice_id = ?', [forged.data.id]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ treatment_id: treatmentId, description: 'حشو كومبوزيت', quantity: 1, unit_price: 450, total_price: 450 });
+
+    // A line that names no treatment cannot be charged at all.
+    const manualOnly = await call(RECEPTION, 'billing:createInvoice', {
+      patientId,
+      items: [{ description: 'بند يدوي', quantity: 1, unitPrice: 5000, total: 5000 }],
+      subtotal: 5000,
+      taxAmount: 0,
+      total: 5000,
+      taxRate: 0,
+    }, ids.rec);
+    expect(manualOnly.success).toBe(false);
+
+    // The same treatment is not billed twice, and the database refuses it as well.
+    const second = await call(RECEPTION, 'billing:createInvoice', {
+      patientId, treatmentIds: [treatmentId], taxRate: 0,
+    }, ids.rec);
+    expect(second.success).toBe(false);
+    expect(() =>
+      db.executeUpdate(
+        'INSERT INTO invoice_items (id, invoice_id, treatment_id, description, quantity, unit_price, total_price) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        ['dup-line', forged.data.id, treatmentId, 'تكرار', 1, 450, 450]
+      )
+    ).toThrow();
+  });
+
   test('first-run setup works only on an empty database', async () => {
     expect((await call(ANON, 'auth:needsSetup')).data).toBe(false);
     const res = await call(ANON, 'auth:setupAdmin', { username: 'evil', password: 'password123', firstName: 'x', lastName: 'y' });

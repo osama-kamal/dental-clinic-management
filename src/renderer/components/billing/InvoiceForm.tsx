@@ -66,7 +66,11 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
   treatmentPlanId,
   onClose,
 }) => {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  // The invoice is built from the treatments recorded in the visit: the main process reads their
+  // own description and price and ignores anything typed here. The form shows that rather than
+  // offering fields that would not be charged.
+  const canReadPlans = hasPermission('treatments:read');
   const [patients, setPatients] = useState<Patient[]>([]);
   const [patientId, setPatientId] = useState(initialPatientId || '');
   const [items, setItems] = useState<InvoiceItem[]>([]);
@@ -176,18 +180,6 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
     } catch (err) {
       setError('فشل تحميل خطة العلاج');
     }
-  };
-
-  const handleAddItem = () => {
-    setItems([
-      ...items,
-      {
-        description: '',
-        quantity: 1,
-        unitPrice: 0,
-        total: 0,
-      },
-    ]);
   };
 
   const handleRemoveItem = (index: number) => {
@@ -313,9 +305,11 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
               label="الزيارة (اختياري)"
               disabled={loading || visits.length === 0}
             >
-              <MenuItem value="">
-                <em>الخطة كاملة</em>
-              </MenuItem>
+              {canReadPlans && (
+                <MenuItem value="">
+                  <em>الخطة كاملة</em>
+                </MenuItem>
+              )}
               {visits.map((visit) => (
                 <MenuItem key={visit.id} value={visit.id}>
                   {new Date(visit.startedAt || visit.createdAt).toLocaleString()} -{' '}
@@ -331,9 +325,9 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
       <Paper sx={{ p: 3, mb: 2 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
           <Typography variant="h6">بنود الفاتورة</Typography>
-          <Button variant="outlined" onClick={handleAddItem} disabled={loading}>
-            إضافة بند
-          </Button>
+          <Typography variant="body2" color="text.secondary">
+            البنود تأتي من العلاجات المسجلة في الزيارة
+          </Typography>
         </Box>
 
         <TableContainer>
@@ -355,8 +349,8 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                       fullWidth
                       size="small"
                       value={item.description}
-                      onChange={(e) => handleItemChange(index, 'description', e.target.value)}
-                      disabled={loading}
+                      disabled
+                      title={item.treatmentId ? 'وصف العلاج كما سُجل' : undefined}
                     />
                   </TableCell>
                   <TableCell align="right">
@@ -364,8 +358,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                       type="number"
                       size="small"
                       value={item.quantity}
-                      onChange={(e) => handleItemChange(index, 'quantity', parseInt(e.target.value) || 0)}
-                      disabled={loading}
+                      disabled
                       inputProps={{ min: 1, style: { textAlign: 'right' } }}
                     />
                   </TableCell>
@@ -374,8 +367,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                       type="number"
                       size="small"
                       value={item.unitPrice}
-                      onChange={(e) => handleItemChange(index, 'unitPrice', parseFloat(e.target.value) || 0)}
-                      disabled={loading}
+                      disabled
                       inputProps={{ min: 0, step: 0.01, style: { textAlign: 'right' } }}
                     />
                   </TableCell>
@@ -398,7 +390,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                 <TableRow>
                   <TableCell colSpan={5} align="center">
                     <Typography color="text.secondary">
-                      لم تُضف بنود. اضغط "إضافة بند" لإضافة بنود الفاتورة.
+                      لم تُضف بنود. اختر زيارة فيها علاجات مسجلة، أو اختر علاجاً من خطة المريض.
                     </Typography>
                   </TableCell>
                 </TableRow>

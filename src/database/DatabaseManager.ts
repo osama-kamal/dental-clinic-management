@@ -775,6 +775,24 @@ export class DatabaseManager {
           db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_treatments_request ON treatments(request_id) WHERE request_id IS NOT NULL');
         },
       },
+      {
+        version: 16,
+        up: (db: SqlJsDatabase) => {
+          // The same treatment is billed once. The service checks before it inserts; the index is
+          // what holds when two invoices are written at the same moment.
+          const dupes = db.exec(
+            'SELECT treatment_id FROM invoice_items GROUP BY treatment_id HAVING COUNT(*) > 1'
+          );
+          const count = dupes.length ? dupes[0].values.length : 0;
+          if (count > 0) {
+            console.warn(
+              `Skipped the one-treatment-one-invoice index: ${count} treatment(s) already sit on more than one invoice`
+            );
+            return;
+          }
+          db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_invoice_items_treatment ON invoice_items(treatment_id)');
+        },
+      },
     ];
   }
 

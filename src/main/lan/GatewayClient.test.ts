@@ -174,6 +174,26 @@ describe('the second computer over the gateway (sample data, real TLS on localho
     expect(after.data.status).not.toBe('Open');
   });
 
+  test('a treatment recorded in the visit lands on the host, ready for reception to bill', async () => {
+    const opened: any = await client.openVisit(PC1, { patientId, dentistId, chiefComplaint: 'حشو' });
+    const visit = opened.data.id;
+    const recorded: any = await client.recordTreatments(PC1, visit, [
+      { code: 'حشو', description: 'حشو كومبوزيت', toothNumber: 26, estimatedCost: 450, notes: 'سطح إطباقي' },
+    ]);
+    expect(recorded.success).toBe(true);
+    expect(recorded.data[0]).toMatchObject({ description: 'حشو كومبوزيت', toothNumber: 26, estimatedCost: 450 });
+
+    // The same row reception's invoice reads: one visit, one patient, the cost the doctor set.
+    const row: any = db.executeQueryOne<any>('SELECT visit_id, tooth_number, estimated_cost FROM treatments WHERE id = ?', [recorded.data[0].id]);
+    expect(row.visit_id).toBe(visit);
+    expect(row.estimated_cost).toBe(450);
+    const plan: any = db.executeQueryOne<any>('SELECT patient_id FROM treatment_plans WHERE id = (SELECT treatment_plan_id FROM treatments WHERE id = ?)', [recorded.data[0].id]);
+    expect(plan.patient_id).toBe(patientId);
+
+    const list: any = await client.visitTreatments(PC1, visit);
+    expect((list.data as any[]).length).toBe(1);
+  });
+
   test('clinical notes are written and read back', async () => {
     const created: any = await client.createNote(PC1, patientId, 'حساسية من البنسلين', 'Consultation');
     expect(created.success).toBe(true);

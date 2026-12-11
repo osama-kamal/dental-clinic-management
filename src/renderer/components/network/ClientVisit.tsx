@@ -178,6 +178,13 @@ const VisitPanel: React.FC<{ appointmentId: string; patientId: string; dentistId
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [closingNotes, setClosingNotes] = useState('');
+  const [treatments, setTreatments] = useState<any[]>([]);
+  const [tooth, setTooth] = useState('');
+  const [treatmentType, setTreatmentType] = useState('حشو');
+  const [cost, setCost] = useState('');
+  const [treatmentNotes, setTreatmentNotes] = useState('');
+  const [treatmentError, setTreatmentError] = useState('');
+  const [recording, setRecording] = useState(false);
 
   const load = useCallback(async () => {
     const res = await ipcClient.clientVisitForAppointment(appointmentId);
@@ -188,6 +195,52 @@ const VisitPanel: React.FC<{ appointmentId: string; patientId: string; dentistId
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loadTreatments = useCallback(async (visitId: string) => {
+    const res = await ipcClient.clientVisitTreatments(visitId);
+    if (res.success) setTreatments(Array.isArray(res.data) ? res.data : []);
+  }, []);
+
+  useEffect(() => {
+    if (visit?.id) void loadTreatments(visit.id);
+  }, [visit?.id, loadTreatments]);
+
+  const recordTreatment = async () => {
+    if (!visit) return;
+    const toothNumber = Number(tooth);
+    if (!Number.isInteger(toothNumber) || toothNumber < 11 || toothNumber > 85) {
+      setTreatmentError('اكتب رقم السن (١١ إلى ٤٨)');
+      return;
+    }
+    const estimatedCost = Number(cost);
+    if (!Number.isFinite(estimatedCost) || estimatedCost < 0) {
+      setTreatmentError('اكتب تكلفة صحيحة');
+      return;
+    }
+    setRecording(true);
+    setTreatmentError('');
+    const res = await ipcClient.clientRecordTreatments(visit.id, [
+      { code: treatmentType, description: treatmentType, toothNumber, estimatedCost, notes: treatmentNotes.trim() || undefined },
+    ]);
+    if (res.success) {
+      setTreatments(Array.isArray(res.data) ? res.data : []);
+      setTooth('');
+      setCost('');
+      setTreatmentNotes('');
+      onChanged();
+    } else {
+      const message = res.error || '';
+      // The service speaks English; a person reads Arabic.
+      setTreatmentError(
+        /visit is closed/i.test(message)
+          ? 'الزيارة اتقفلت. سجّل العلاج في زيارة مفتوحة.'
+          : /At least one treatment|required/i.test(message)
+          ? 'اكتب بيانات العلاج'
+          : 'تعذر تسجيل العلاج'
+      );
+    }
+    setRecording(false);
+  };
 
   const open = async () => {
     setBusy(true);
@@ -262,6 +315,67 @@ const VisitPanel: React.FC<{ appointmentId: string; patientId: string; dentistId
             إنهاء الزيارة
           </Button>
         </>
+      )}
+
+      {visit && (
+        <Box sx={{ mt: 2, pt: 2, borderTop: `1px solid ${G.borderSoft}` }}>
+          <Typography sx={{ fontSize: 13, fontWeight: 700, mb: 1 }}>العلاجات المسجلة</Typography>
+          {treatments.length === 0 ? (
+            <Typography sx={{ fontSize: 12.5, color: G.textSecondary, mb: 1.5 }}>مفيش علاجات مسجلة في الزيارة دي.</Typography>
+          ) : (
+            treatments.map((t) => (
+              <Box key={t.id} sx={{ display: 'flex', gap: 1.5, py: 0.8, borderBottom: `1px solid ${G.borderSoft}` }}>
+                <Typography sx={{ fontSize: 13, flex: 1 }}>
+                  {t.description}
+                  {t.toothNumber ? ` · سن ${t.toothNumber}` : ''}
+                </Typography>
+                <Typography sx={{ fontSize: 12.5, color: G.textSecondary }}>{t.status}</Typography>
+              </Box>
+            ))
+          )}
+
+          {treatmentError && (
+            <Alert severity="error" sx={{ mb: 1.5, borderRadius: '10px' }}>
+              {treatmentError}
+            </Alert>
+          )}
+
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', flexWrap: 'wrap', mt: 1 }}>
+            <TextField
+              size="small"
+              label="رقم السن"
+              value={tooth}
+              onChange={(e) => setTooth(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
+              inputProps={{ dir: 'ltr' }}
+              sx={{ width: 100 }}
+            />
+            <TextField select size="small" label="العلاج" value={treatmentType} onChange={(e) => setTreatmentType(e.target.value)} sx={{ width: 140 }}>
+              {['حشو', 'تنظيف', 'خلع', 'علاج عصب', 'تركيب تاج', 'زرعة', 'كشف'].map((t) => (
+                <MenuItem key={t} value={t}>
+                  {t}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              size="small"
+              label="التكلفة"
+              value={cost}
+              onChange={(e) => setCost(e.target.value.replace(/[^0-9.]/g, '').slice(0, 8))}
+              inputProps={{ dir: 'ltr' }}
+              sx={{ width: 120 }}
+            />
+            <TextField
+              size="small"
+              label="ملاحظات"
+              value={treatmentNotes}
+              onChange={(e) => setTreatmentNotes(e.target.value)}
+              sx={{ flex: 1, minWidth: 160 }}
+            />
+            <Button variant="outlined" onClick={recordTreatment} disabled={recording || !tooth || !cost}>
+              تسجيل العلاج
+            </Button>
+          </Box>
+        </Box>
       )}
     </Paper>
   );

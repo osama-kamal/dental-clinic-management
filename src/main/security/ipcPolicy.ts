@@ -39,6 +39,8 @@ export const PUBLIC_CHANNELS = new Set<string>([
   'gatewayClient:chartSave',
   'gatewayClient:visitOpen',
   'gatewayClient:visitClose',
+  'gatewayClient:visitTreatments',
+  'gatewayClient:treatmentRecord',
   'gatewayClient:notes',
   'gatewayClient:noteCreate',
   'gatewayClient:billing',

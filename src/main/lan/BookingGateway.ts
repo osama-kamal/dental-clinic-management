@@ -12,6 +12,7 @@ import { VisitService } from '../services/VisitService';
 import { ClinicalNotesService } from '../services/ClinicalNotesService';
 import { BillingService } from '../services/BillingService';
 import { ClinicSettingsService } from '../services/ClinicSettingsService';
+import { TreatmentService } from '../services/TreatmentService';
 import { logger } from '../utils/logger';
 
 /**
@@ -53,6 +54,8 @@ export interface GatewayOptions {
   visits?: VisitService;
   notes?: ClinicalNotesService;
   billing?: BillingService;
+  /** Treatments recorded against a visit; reception bills them from the same rows. */
+  treatments?: TreatmentService;
   /** Where the certificate and key live (inside the app's data folder). */
   certDir: string;
 }
@@ -86,6 +89,7 @@ export class BookingGateway {
   private notes: ClinicalNotesService;
   private billing: BillingService;
   private settings: ClinicSettingsService;
+  private treatments: TreatmentService;
 
   constructor(private o: GatewayOptions) {
     this.chart = o.chart ?? new DentalChartService(o.db);
@@ -93,6 +97,7 @@ export class BookingGateway {
     this.notes = o.notes ?? new ClinicalNotesService(o.db);
     this.billing = o.billing ?? new BillingService(o.db);
     this.settings = new ClinicSettingsService(o.db);
+    this.treatments = o.treatments ?? new TreatmentService(o.db);
     this.o.db.executeUpdate(
       `CREATE TABLE IF NOT EXISTS paired_devices (
         id TEXT PRIMARY KEY,
@@ -217,6 +222,7 @@ export class BookingGateway {
       const patientNotes = /^\/v1\/patients\/([A-Za-z0-9-]{1,64})\/notes$/.exec(url.pathname);
       const visitClose = /^\/v1\/visits\/([A-Za-z0-9-]{1,64})\/close$/.exec(url.pathname);
       const apptVisit = /^\/v1\/appointments\/([A-Za-z0-9-]{1,64})\/visit$/.exec(url.pathname);
+      const visitTreatments = /^\/v1\/visits\/([A-Za-z0-9-]{1,64})\/treatments$/.exec(url.pathname);
       const patientBilling = /^\/v1\/patients\/([A-Za-z0-9-]{1,64})\/billing$/.exec(url.pathname);
 
       if (route === 'POST /v1/pair') return this.send(res, 200, await this.pair(req));
@@ -291,6 +297,26 @@ export class BookingGateway {
           createdBy: user.id,
         });
         return this.send(res, 201, visit);
+      }
+      // Treatments recorded in the visit. Reception bills these same rows, so nothing is re-typed.
+      if (req.method === 'GET' && visitTreatments) {
+        this.userFrom(req, deviceId, CLINICAL);
+        return this.send(res, 200, this.treatmentRows(visitTreatments[1]));
+      }
+      if (req.method === 'POST' && visitTreatments) {
+        const user = this.userFrom(req, deviceId, CLINICAL);
+        const body = await this.readJson(req);
+        const list = Array.isArray(body.treatments) ? body.treatments.slice(0, 20) : [];
+        if (list.length === 0) throw new HttpError(400, 'treatments required');
+        const input = list.map((t: any) => ({
+          code: this.str(t.code, 40, true),
+          description: this.str(t.description, 200, true),
+          estimatedCost: Math.max(0, Math.round(Number(t.estimatedCost) || 0)),
+          toothNumber: t.toothNumber === undefined || t.toothNumber === null || t.toothNumber === '' ? undefined : Number(t.toothNumber),
+          notes: this.str(t.notes, 500) || undefined,
+        }));
+        this.treatments.addTreatmentsToVisit(visitTreatments[1], input as any, user.id);
+        return this.send(res, 201, this.treatmentRows(visitTreatments[1]));
       }
       // Whether this booking already has a visit open, so a reloaded screen does not open a second one.
       if (req.method === 'GET' && apptVisit) {
@@ -386,6 +412,19 @@ export class BookingGateway {
   }
 
   // ---------- projections: fixed shapes, nothing else leaves the host ----------
+  /** Treatments in a visit, as figures and the tooth: no costs editing, no stock, no billing action. */
+  private treatmentRows(visitId: string) {
+    return this.treatments.getTreatmentsByVisit(visitId).map((t: any) => ({
+      id: t.id,
+      code: t.code,
+      description: t.description,
+      toothNumber: t.toothNumber ?? null,
+      estimatedCost: Number(t.estimatedCost || 0),
+      status: t.status,
+      createdAt: t.createdAt,
+    }));
+  }
+
   /** The visit opened for a booking, if any. Fixed shape; no other visit fields leave the host. */
   private visitFor(appointmentId: string) {
     const v = this.visits.getVisitByAppointment(appointmentId);

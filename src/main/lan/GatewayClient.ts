@@ -261,6 +261,14 @@ export class GatewayClient {
     return this.call(senderId, 'POST', `/v1/visits/${encodeURIComponent(visitId)}/close`, { notes });
   }
 
+  visitTreatments(senderId: number, visitId: string) {
+    return this.call(senderId, 'GET', `/v1/visits/${encodeURIComponent(visitId)}/treatments`);
+  }
+
+  recordTreatments(senderId: number, visitId: string, treatments: any[]) {
+    return this.call(senderId, 'POST', `/v1/visits/${encodeURIComponent(visitId)}/treatments`, { treatments });
+  }
+
   notes(senderId: number, patientId: string) {
     return this.call(senderId, 'GET', `/v1/patients/${encodeURIComponent(patientId)}/notes`);
   }

@@ -741,6 +741,14 @@ export class IpcClient {
     return this.invoke('gatewayClient:visitClose', visitId, notes);
   }
 
+  async clientVisitTreatments(visitId: string) {
+    return this.invoke('gatewayClient:visitTreatments', visitId);
+  }
+
+  async clientRecordTreatments(visitId: string, treatments: any[]) {
+    return this.invoke('gatewayClient:treatmentRecord', visitId, treatments);
+  }
+
   async clientNotes(patientId: string) {
     return this.invoke('gatewayClient:notes', patientId);
   }

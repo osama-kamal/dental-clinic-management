@@ -1349,6 +1349,14 @@ export function setupIpcHandlers(
       return client.closeVisit(senderOf(event), String(visitId), notes === undefined ? undefined : String(notes));
     });
 
+    ipcMain.handle('gatewayClient:visitTreatments', async (event, visitId: string) => {
+      return client.visitTreatments(senderOf(event), String(visitId));
+    });
+
+    ipcMain.handle('gatewayClient:treatmentRecord', async (event, visitId: string, treatments: any[]) => {
+      return client.recordTreatments(senderOf(event), String(visitId), Array.isArray(treatments) ? treatments : []);
+    });
+
     ipcMain.handle('gatewayClient:notes', async (event, patientId: string) => {
       return client.notes(senderOf(event), String(patientId));
     });

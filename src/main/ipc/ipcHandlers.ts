@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, IpcMain } from 'electron';
+import { app, BrowserWindow, dialog, IpcMain } from 'electron';
 import { DatabaseManager } from '../../database/DatabaseManager';
 import { AuthService } from '../services/AuthService';
 import { PatientService, mapImportColumns } from '../services/PatientService';
@@ -1388,6 +1388,19 @@ export function setupIpcHandlers(
       }
     });
 
+    ipcMain.handle('gateway:setAutoStart', async (event, enabled: boolean) => {
+      try {
+        const wanted = enabled === true;
+        host.setAutoStart(wanted);
+        // Windows remembers this per user; the app re-applies the saved choice on every launch.
+        app.setLoginItemSettings({ openAtLogin: wanted, args: [] });
+        return { success: true, data: host.status() };
+      } catch (error) {
+        logger.error('Set auto start failed', { error });
+        return { success: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+
     ipcMain.handle('gateway:openPairing', async () => {
       try {
         return { success: true, data: host.openPairing() };
@@ -1471,6 +1484,14 @@ export function setupIpcHandlers(
 
     ipcMain.handle('gatewayClient:visitTreatments', async (event, visitId: string) => {
       return client.visitTreatments(senderOf(event), String(visitId));
+    });
+
+    ipcMain.handle('gatewayClient:discover', async () => {
+      try {
+        return { success: true, data: await client.discover() };
+      } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : String(error) };
+      }
     });
 
     ipcMain.handle('gatewayClient:adminSettings', async (event) => client.adminSettings(senderOf(event)));

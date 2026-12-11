@@ -4,6 +4,7 @@ import path from 'path';
 import { DatabaseManager } from '../../database/DatabaseManager';
 import { AuthService } from '../services/AuthService';
 import { GatewayHost, localAddresses } from './GatewayHost';
+import { GatewayClient } from './GatewayClient';
 
 /** The main computer: off by default, remembered across restarts, and pairing needs it running. */
 describe('the main computer serving the second one (sample data)', () => {
@@ -35,6 +36,18 @@ describe('the main computer serving the second one (sample data)', () => {
     const status = host.status();
     expect(status.enabled).toBe(false);
     expect(status.running).toBe(false);
+  });
+
+  test('a computer on the network finds the main one without anyone typing an address', async () => {
+    await host.setEnabled(true);
+    const port = host.status().port;
+    const client = new GatewayClient(path.join(dir, 'gw-client.json'));
+    const found = await client.discover(1500);
+    expect(found.some((answer) => answer.port === port)).toBe(true);
+    const answer = found.find((item) => item.port === port)!;
+    expect(answer.name).toBeTruthy();
+    // leave the suite the way it found it: off
+    await host.setEnabled(false);
   });
 
   test('pairing cannot be opened while the gateway is off', () => {

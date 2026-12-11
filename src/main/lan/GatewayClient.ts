@@ -1,3 +1,4 @@
+import dgram from 'dgram';
 import https from 'https';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -53,6 +54,9 @@ interface RawAnswer {
   json: any;
   fingerprint: string;
 }
+
+const DISCOVERY_PORT = 47823;
+const DISCOVERY_PROBE = 'DCM-DISCOVER-1';
 
 export class GatewayClient {
   private sessions = new Map<number, ClientSession>();
@@ -300,6 +304,50 @@ export class GatewayClient {
 
   adminReports(senderId: number) {
     return this.call(senderId, 'GET', '/v1/admin/reports');
+  }
+
+  /**
+   * Look for a main computer on this network. It answers with its name and port, so pairing only
+   * needs the code; if the network hides broadcasts, the address can still be typed.
+   */
+  async discover(timeoutMs = 1600): Promise<Array<{ name: string; address: string; port: number; fingerprint: string }>> {
+    const found = new Map<string, { name: string; address: string; port: number; fingerprint: string }>();
+    const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    socket.on('message', (message, remote) => {
+      try {
+        const answer = JSON.parse(message.toString('utf8'));
+        if (!answer || !answer.port) return;
+        found.set(`${remote.address}:${answer.port}`, {
+          name: String(answer.name || 'عيادة'),
+          address: remote.address,
+          port: Number(answer.port),
+          fingerprint: String(answer.fingerprint || ''),
+        });
+      } catch {
+        // not an answer from us; ignore it
+      }
+    });
+    socket.on('error', () => undefined);
+    await new Promise<void>((resolve) => {
+      socket.bind(() => {
+        try {
+          socket.setBroadcast(true);
+        } catch {
+          // no broadcast on this network; the loopback probe below still works on one machine
+        }
+        const probe = Buffer.from(DISCOVERY_PROBE, 'utf8');
+        for (const target of ['255.255.255.255', '127.0.0.1']) {
+          socket.send(probe, DISCOVERY_PORT, target, () => undefined);
+        }
+        setTimeout(resolve, timeoutMs);
+      });
+    });
+    try {
+      socket.close();
+    } catch {
+      // already closed
+    }
+    return [...found.values()];
   }
 
   treatmentDefaults(senderId: number) {

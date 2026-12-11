@@ -836,6 +836,18 @@ export class DatabaseManager {
           );
         },
       },
+      {
+        version: 19,
+        up: (db: SqlJsDatabase) => {
+          // The reception computer has to be serving for the doctor's computer to work, so it can
+          // start with Windows: the app remembers the choice and re-applies it on every launch.
+          const columns = db.exec('PRAGMA table_info(gateway_settings)');
+          const names = columns.length ? columns[0].values.map((row: any) => String(row[1])) : [];
+          if (!names.includes('auto_start')) {
+            db.run('ALTER TABLE gateway_settings ADD COLUMN auto_start INTEGER NOT NULL DEFAULT 0');
+          }
+        },
+      },
     ];
   }
 

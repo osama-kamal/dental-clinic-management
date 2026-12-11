@@ -249,6 +249,11 @@ export class IpcClient {
   }
 
   /** Treatments recorded in a visit, cut down to invoice lines. */
+  /** Main computers answering on this network, so pairing does not start with an address. */
+  async discoverHosts() {
+    return this.invoke('gatewayClient:discover');
+  }
+
   // Administrator screens on the second computer. The gateway refuses them unless an
   // Administrator is signed in there.
   async adminSettings() {
@@ -744,6 +749,10 @@ export class IpcClient {
 
   async setGatewayEnabled(enabled: boolean) {
     return this.invoke('gateway:setEnabled', enabled);
+  }
+
+  async setGatewayAutoStart(enabled: boolean) {
+    return this.invoke('gateway:setAutoStart', enabled);
   }
 
   async openGatewayPairing() {

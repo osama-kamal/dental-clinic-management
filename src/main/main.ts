@@ -239,9 +239,17 @@ app.on('ready', async () => {
     const gatewayClient = new GatewayClient(path.join(userData, 'gateway-client.json'));
     setupIpcHandlers(ipcMain, dbManager, backupService || undefined, { host: gatewayHost, client: gatewayClient });
 
-    // A main computer that was serving the second one comes back the same way after a restart.
-    if (gatewayHost.settings().enabled) {
+    // A main computer that was serving the second one comes back the same way after a restart,
+    // and one that is set to start with Windows re-applies that setting on every launch, so the
+    // doctor's computer finds it there after the reception PC reboots.
+    const gatewaySettings = gatewayHost.settings();
+    if (gatewaySettings.enabled) {
       gatewayHost.start().catch((error) => logger.error('Gateway failed to start', { error }));
+    }
+    try {
+      app.setLoginItemSettings({ openAtLogin: gatewaySettings.autoStart, args: [] });
+    } catch (error) {
+      logger.error('Could not apply the start-with-Windows setting', { error });
     }
   }
 

@@ -1,3 +1,4 @@
+import dgram from 'dgram';
 import os from 'os';
 import { DatabaseManager } from '../../database/DatabaseManager';
 import { AuthService } from '../services/AuthService';
@@ -25,24 +26,45 @@ export interface GatewayStatus {
   fingerprint: string;
   /** Addresses the second computer can type in, this machine's own network addresses. */
   addresses: string[];
+  /** Whether the app starts with Windows on this computer. */
+  autoStart: boolean;
   deviceCount: number;
 }
 
 const DEFAULT_PORT = 47821;
 
+/** The port the second computer asks on to find the main one without anyone typing an address. */
+export const DISCOVERY_PORT = 47823;
+export const DISCOVERY_PROBE = 'DCM-DISCOVER-1';
+
 export class GatewayHost {
   private gateway: BookingGateway | null = null;
   private boundPort = 0;
+  private discovery: dgram.Socket | null = null;
 
   constructor(private db: DatabaseManager, private certDir: string) {}
 
-  settings(): { enabled: boolean; port: number } {
-    const row = this.db.executeQueryOne<any>('SELECT enabled, port FROM gateway_settings WHERE id = 1');
+  settings(): { enabled: boolean; port: number; autoStart: boolean } {
+    const row = this.db.executeQueryOne<any>('SELECT enabled, port, auto_start FROM gateway_settings WHERE id = 1');
     if (!row) {
       this.db.executeUpdate('INSERT OR IGNORE INTO gateway_settings (id, enabled, port) VALUES (1, 0, ?)', [DEFAULT_PORT]);
-      return { enabled: false, port: DEFAULT_PORT };
+      return { enabled: false, port: DEFAULT_PORT, autoStart: false };
     }
-    return { enabled: Number(row.enabled) === 1, port: Number(row.port) || DEFAULT_PORT };
+    return {
+      enabled: Number(row.enabled) === 1,
+      port: Number(row.port) || DEFAULT_PORT,
+      autoStart: Number(row.auto_start) === 1,
+    };
+  }
+
+  /** Whether this computer should start the app with Windows (applied by the main process). */
+  setAutoStart(enabled: boolean): { autoStart: boolean } {
+    const { enabled: gatewayEnabled, port } = this.settings();
+    this.db.executeUpdate(
+      'INSERT INTO gateway_settings (id, enabled, port, auto_start) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET auto_start = excluded.auto_start',
+      [gatewayEnabled ? 1 : 0, port, enabled ? 1 : 0]
+    );
+    return { autoStart: enabled };
   }
 
   private saveSettings(enabled: boolean, port: number): void {
@@ -53,13 +75,14 @@ export class GatewayHost {
   }
 
   status(): GatewayStatus {
-    const { enabled, port } = this.settings();
+    const { enabled, port, autoStart } = this.settings();
     return {
       enabled,
       running: !!this.gateway,
       port: this.boundPort || port,
       fingerprint: this.gateway?.fingerprint || '',
       addresses: localAddresses(),
+      autoStart,
       deviceCount: this.gateway ? this.gateway.listDevices().filter((d: any) => !d.revokedAt).length : this.countDevices(),
     };
   }
@@ -101,11 +124,13 @@ export class GatewayHost {
     this.gateway = gateway;
     this.boundPort = bound;
     if (bound !== port) this.saveSettings(this.settings().enabled, bound);
+    this.startDiscovery();
     logger.info('Gateway started', { port: bound });
     return this.status();
   }
 
   async stop(): Promise<GatewayStatus> {
+    this.stopDiscovery();
     if (this.gateway) {
       await this.gateway.stop();
       this.gateway = null;
@@ -113,6 +138,48 @@ export class GatewayHost {
       logger.info('Gateway stopped');
     }
     return this.status();
+  }
+
+  /**
+   * Answer a computer on the same network that is looking for the main one, so pairing starts from
+   * the code alone instead of someone reading an address off the other screen.
+   */
+  private startDiscovery(): void {
+    if (this.discovery) return;
+    try {
+      const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      socket.on('message', (message, remote) => {
+        if (message.toString('utf8').trim() !== DISCOVERY_PROBE) return;
+        const clinic = this.db.executeQueryOne<any>("SELECT name FROM clinic_settings WHERE id = 'clinic'");
+        const answer = JSON.stringify({
+          name: clinic?.name || 'عيادة',
+          port: this.boundPort,
+          fingerprint: this.gateway?.fingerprint || '',
+        });
+        socket.send(Buffer.from(answer, 'utf8'), remote.port, remote.address);
+      });
+      socket.on('error', (error) => logger.warn('Discovery socket error', { error }));
+      socket.bind(DISCOVERY_PORT, () => {
+        try {
+          socket.setBroadcast(true);
+        } catch {
+          // a network without broadcast still works when the address is typed by hand
+        }
+      });
+      this.discovery = socket;
+    } catch (error) {
+      logger.warn('Could not start discovery', { error });
+    }
+  }
+
+  private stopDiscovery(): void {
+    if (!this.discovery) return;
+    try {
+      this.discovery.close();
+    } catch {
+      // closing twice is harmless
+    }
+    this.discovery = null;
   }
 
   async setEnabled(enabled: boolean): Promise<GatewayStatus> {

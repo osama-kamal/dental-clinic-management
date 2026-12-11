@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Box, Button, Chip, CircularProgress, Paper, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, CircularProgress, FormControlLabel, Paper, Switch, Typography } from '@mui/material';
 import { Devices, LanOutlined, PowerSettingsNew, Refresh } from '@mui/icons-material';
 import { ipcClient } from '../../api/ipcClient';
 import { G } from '../../theme/green';
@@ -55,6 +55,20 @@ export const HostGatewayPanel: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) =>
       await load();
     } else {
       setError(res.error || 'تعذر تغيير حالة الربط');
+    }
+    setBusy(false);
+  };
+
+  const toggleAutoStart = async () => {
+    setBusy(true);
+    setError('');
+    const wanted = !status?.autoStart;
+    const res = await ipcClient.setGatewayAutoStart(wanted);
+    if (res.success) {
+      setStatus(res.data);
+      setNotice(wanted ? 'البرنامج هيفتح لوحده مع ويندوز على الجهاز ده.' : 'البرنامج مش هيفتح لوحده مع ويندوز.');
+    } else {
+      setError(res.error || 'تعذر تغيير الإعداد');
     }
     setBusy(false);
   };
@@ -143,6 +157,27 @@ export const HostGatewayPanel: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) =>
           </Box>
         </Box>
       )}
+
+      <FormControlLabel
+        sx={{ mt: 0, mb: 2, display: 'flex', ml: 0, alignItems: 'flex-start' }}
+        control={
+          <Switch
+            size="small"
+            checked={!!status?.autoStart}
+            onChange={() => void toggleAutoStart()}
+            disabled={busy || !status}
+            sx={{ mt: 0.2 }}
+          />
+        }
+        label={
+          <Box>
+            <Typography sx={{ fontSize: 12.5, fontWeight: 600 }}>يفتح مع ويندوز</Typography>
+            <Typography sx={{ fontSize: 11.5, color: G.textSecondary }}>
+              لو الجهاز ده هو اللي بيخدم جهاز الطبيب، سيبه شغّال عشان البرنامج والربط يفتحوا لوحدهم بعد ريستارت.
+            </Typography>
+          </Box>
+        }
+      />
 
       {pairing && secondsLeft > 0 && (
         <Box sx={{ mb: 2, p: 2, border: `1px dashed ${G.brand400}`, borderRadius: '12px', textAlign: 'center', bgcolor: G.brand50 }}>

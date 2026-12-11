@@ -41,6 +41,7 @@ export const PUBLIC_CHANNELS = new Set<string>([
   'gatewayClient:visitClose',
   'gatewayClient:visitTreatments',
   'gatewayClient:treatmentDefaults',
+  'gatewayClient:discover',
   // Administrator work on the second computer: the gateway checks the session's role, so these
   // are judged the same way as every other client channel.
   'gatewayClient:adminSettings',
@@ -103,6 +104,7 @@ export const REQUIRED: Record<string, string> = {
   'gateway:status': ADMIN_ONLY,
   'gateway:setEnabled': ADMIN_ONLY,
   'gateway:openPairing': ADMIN_ONLY,
+  'gateway:setAutoStart': ADMIN_ONLY,
   'gateway:listDevices': ADMIN_ONLY,
   'gateway:revokeDevice': ADMIN_ONLY,
 };

@@ -22,6 +22,29 @@ export const PairDeviceDialog: React.FC<PairDeviceDialogProps> = ({ open, onClos
   const [deviceName, setDeviceName] = useState('جهاز الدكتور');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<Array<{ name: string; address: string; port: number }>>([]);
+  const [searching, setSearching] = useState(false);
+
+  const search = async () => {
+    setError('');
+    setSearching(true);
+    const res = await ipcClient.discoverHosts();
+    setSearching(false);
+    if (!res.success) {
+      setError(res.error || 'تعذر البحث في الشبكة');
+      return;
+    }
+    const list = Array.isArray(res.data) ? res.data : [];
+    setFound(list);
+    if (list.length > 0) {
+      // Fill the first address the way the other computer can reach it; the person can pick
+      // another one from the list if the machine has more than one network.
+      const preferred = list.find((item: any) => item.address && !item.address.startsWith('127.')) || list[0];
+      setHost(preferred.address);
+      setPort(String(preferred.port));
+    }
+    if (list.length === 0) setError('مفيش جهاز استقبال رد على الشبكة. اكتب العنوان من جهاز الاستقبال.');
+  };
 
   const submit = async () => {
     setError('');
@@ -47,9 +70,26 @@ export const PairDeviceDialog: React.FC<PairDeviceDialogProps> = ({ open, onClos
     <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth>
       <DialogTitle sx={{ fontSize: 17, fontWeight: 700 }}>ربط الجهاز بجهاز الاستقبال</DialogTitle>
       <DialogContent>
-        <Typography sx={{ fontSize: 12.5, color: G.textSecondary, mb: 2 }}>
-          افتح الربط على جهاز الاستقبال من الإعدادات، وهتلاقي كود ٨ أرقام. اكتب هنا عنوان الجهاز والكود.
+        <Typography sx={{ fontSize: 12.5, color: G.textSecondary, mb: 1.5 }}>
+          افتح الربط على جهاز الاستقبال من الإعدادات، وهتلاقي كود ٨ أرقام. دوس "دوّر على الجهاز" وهتلاقيه لوحده على نفس الشبكة، وبعدين اكتب الكود.
         </Typography>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1.5, flexWrap: 'wrap' }}>
+          <Button size="small" variant="outlined" onClick={() => void search()} disabled={searching}>
+            {searching ? 'بيدور...' : 'دوّر على الجهاز'}
+          </Button>
+          {found.map((device) => (
+            <Button
+              key={`${device.address}:${device.port}`}
+              size="small"
+              onClick={() => {
+                setHost(device.address);
+                setPort(String(device.port));
+              }}
+            >
+              {device.name} · {device.address}
+            </Button>
+          ))}
+        </Box>
         {error && (
           <Alert severity="error" sx={{ mb: 1.5, borderRadius: '10px' }}>
             {error}

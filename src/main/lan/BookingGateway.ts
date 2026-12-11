@@ -7,6 +7,9 @@ import { DatabaseManager } from '../../database/DatabaseManager';
 import { AuthService } from '../services/AuthService';
 import { AppointmentService } from '../services/AppointmentService';
 import { PatientService } from '../services/PatientService';
+import { DentalChartService } from '../services/DentalChartService';
+import { VisitService } from '../services/VisitService';
+import { ClinicalNotesService } from '../services/ClinicalNotesService';
 import { logger } from '../utils/logger';
 
 /**
@@ -43,6 +46,10 @@ export interface GatewayOptions {
   auth: AuthService;
   appointments: AppointmentService;
   patients: PatientService;
+  /** The doctor's side: chart, visits and clinical notes. Built from the database when omitted. */
+  chart?: DentalChartService;
+  visits?: VisitService;
+  notes?: ClinicalNotesService;
   /** Where the certificate and key live (inside the app's data folder). */
   certDir: string;
 }
@@ -71,7 +78,14 @@ export class BookingGateway {
   private loginFailures = new Map<string, { count: number; lockedUntil: number }>();
   fingerprint = '';
 
+  private chart: DentalChartService;
+  private visits: VisitService;
+  private notes: ClinicalNotesService;
+
   constructor(private o: GatewayOptions) {
+    this.chart = o.chart ?? new DentalChartService(o.db);
+    this.visits = o.visits ?? new VisitService(o.db, o.appointments);
+    this.notes = o.notes ?? new ClinicalNotesService(o.db);
     this.o.db.executeUpdate(
       `CREATE TABLE IF NOT EXISTS paired_devices (
         id TEXT PRIMARY KEY,
@@ -192,6 +206,9 @@ export class BookingGateway {
       const url = new URL(req.url || '/', 'https://gateway');
       const route = `${req.method} ${url.pathname}`;
       const apptId = /^\/v1\/appointments\/([A-Za-z0-9-]{1,64})(\/cancel)?$/.exec(url.pathname);
+      const patientChart = /^\/v1\/patients\/([A-Za-z0-9-]{1,64})\/chart$/.exec(url.pathname);
+      const patientNotes = /^\/v1\/patients\/([A-Za-z0-9-]{1,64})\/notes$/.exec(url.pathname);
+      const visitClose = /^\/v1\/visits\/([A-Za-z0-9-]{1,64})\/close$/.exec(url.pathname);
 
       if (route === 'POST /v1/pair') return this.send(res, 200, await this.pair(req));
 
@@ -227,6 +244,55 @@ export class BookingGateway {
       if (route === 'POST /v1/appointments') {
         const user = this.userFrom(req, deviceId, BOOKERS);
         return this.send(res, 201, this.book(await this.readJson(req), user.id));
+      }
+      // ---- the doctor's side: chart, visits and clinical notes (clinical roles only) ----
+      if (req.method === 'GET' && patientChart) {
+        this.userFrom(req, deviceId, CLINICAL);
+        const record = this.chart.getChart(patientChart[1]);
+        return this.send(res, 200, record ?? { patientId: patientChart[1], chart: null, revision: 0 });
+      }
+      if (req.method === 'PUT' && patientChart) {
+        const user = this.userFrom(req, deviceId, CLINICAL);
+        const body = await this.readJson(req);
+        const revision = Number(body.expectedRevision);
+        if (!Number.isInteger(revision) || revision < 0) throw new HttpError(400, 'expectedRevision required');
+        try {
+          return this.send(res, 200, this.chart.saveChart(patientChart[1], body.chart, revision, user.id));
+        } catch (e) {
+          const message = e instanceof Error ? e.message : '';
+          // A chart someone else changed is a conflict the client must resolve, not a generic failure.
+          if (/changed by someone else/i.test(message)) throw new HttpError(409, 'chart changed by someone else');
+          throw e;
+        }
+      }
+      if (route === 'POST /v1/visits') {
+        const user = this.userFrom(req, deviceId, CLINICAL);
+        const body = await this.readJson(req);
+        const visit = this.visits.openVisit({
+          appointmentId: body.appointmentId ? String(body.appointmentId).slice(0, 64) : undefined,
+          patientId: body.patientId ? String(body.patientId).slice(0, 64) : undefined,
+          dentistId: body.dentistId ? String(body.dentistId).slice(0, 64) : undefined,
+          chiefComplaint: body.chiefComplaint ? String(body.chiefComplaint).slice(0, 500) : undefined,
+          createdBy: user.id,
+        });
+        return this.send(res, 201, visit);
+      }
+      if (req.method === 'POST' && visitClose) {
+        this.userFrom(req, deviceId, CLINICAL);
+        const body = await this.readJson(req);
+        return this.send(res, 200, this.visits.closeVisit(visitClose[1], { notes: body.notes ? String(body.notes).slice(0, 2000) : undefined }));
+      }
+      if (req.method === 'GET' && patientNotes) {
+        this.userFrom(req, deviceId, CLINICAL);
+        return this.send(res, 200, this.notes.getClinicalNotesByPatient(patientNotes[1]));
+      }
+      if (req.method === 'POST' && patientNotes) {
+        const user = this.userFrom(req, deviceId, CLINICAL);
+        const body = await this.readJson(req);
+        const noteText = String(body.noteText || '').trim();
+        if (!noteText) throw new HttpError(400, 'noteText required');
+        const noteType = ['General', 'Treatment', 'Consultation'].includes(String(body.noteType)) ? String(body.noteType) : 'General';
+        return this.send(res, 201, this.notes.createClinicalNote({ patientId: patientNotes[1], noteText: noteText.slice(0, 4000), noteType: noteType as any }, user.id));
       }
       if (req.method === 'POST' && apptId && apptId[2]) {
         this.userFrom(req, deviceId, BOOKERS);

@@ -207,6 +207,92 @@ describe('booking gateway (sample data, real TLS on localhost)', () => {
     expect((await req('POST', `/v1/appointments/${apptId}/cancel`, { token: deviceToken, session: sessions.rec, body: { reason: 'المريض اعتذر' } })).status).toBe(200);
   });
 
+  let patientId = '';
+  test('the doctor charts on the second computer: save, read back, and a stale revision is a conflict', async () => {
+    const d = await req('GET', `/v1/appointments/${apptId}`, { token: deviceToken, session: sessions.doc });
+    patientId = d.json.patient.id;
+    const chart = { adult: { 11: { status: 'Filled' } }, child: {} };
+
+    const save = await req('PUT', `/v1/patients/${patientId}/chart`, {
+      token: deviceToken,
+      session: sessions.doc,
+      body: { chart, expectedRevision: 0 },
+    });
+    expect(save.status).toBe(200);
+    expect(save.json.revision).toBe(1);
+
+    const read = await req('GET', `/v1/patients/${patientId}/chart`, { token: deviceToken, session: sessions.doc });
+    expect(read.status).toBe(200);
+    expect(read.json.revision).toBe(1);
+
+    // Another computer saved in the meantime: this write must be refused, not silently applied.
+    const stale = await req('PUT', `/v1/patients/${patientId}/chart`, {
+      token: deviceToken,
+      session: sessions.doc,
+      body: { chart: { adult: {}, child: {} }, expectedRevision: 0 },
+    });
+    expect(stale.status).toBe(409);
+
+    const after = await req('GET', `/v1/patients/${patientId}/chart`, { token: deviceToken, session: sessions.doc });
+    expect(after.json.revision).toBe(1);
+  });
+
+  test('reception is refused the chart, visits and clinical notes', async () => {
+    const attempts: Array<[string, string, any]> = [
+      ['GET', `/v1/patients/${patientId}/chart`, undefined],
+      ['PUT', `/v1/patients/${patientId}/chart`, { chart: {}, expectedRevision: 1 }],
+      ['POST', '/v1/visits', { patientId }],
+      ['GET', `/v1/patients/${patientId}/notes`, undefined],
+      ['POST', `/v1/patients/${patientId}/notes`, { noteText: 'x', noteType: 'General' }],
+    ];
+    for (const [method, p, body] of attempts) {
+      const r = await req(method, p, { token: deviceToken, session: sessions.rec, body });
+      expect({ p, status: r.status }).toEqual({ p, status: 403 });
+    }
+  });
+
+  test('the doctor opens a visit for the booking, writes a note, and closes the visit', async () => {
+    const book = await req('POST', '/v1/appointments', {
+      token: deviceToken,
+      session: sessions.rec,
+      body: { dentistId, startTime: new Date(Date.now() + 3 * 86_400_000).toISOString(), duration: 30, appointmentType: 'Checkup', patientId },
+    });
+    expect(book.status).toBe(201);
+
+    const open = await req('POST', '/v1/visits', {
+      token: deviceToken,
+      session: sessions.doc,
+      body: { appointmentId: book.json.id, chiefComplaint: 'ألم في الضرس' },
+    });
+    expect(open.status).toBe(201);
+    expect(open.json.id).toBeTruthy();
+
+    const close = await req('POST', `/v1/visits/${open.json.id}/close`, {
+      token: deviceToken,
+      session: sessions.doc,
+      body: { notes: 'تم الفحص' },
+    });
+    expect(close.status).toBe(200);
+
+    const note = await req('POST', `/v1/patients/${patientId}/notes`, {
+      token: deviceToken,
+      session: sessions.doc,
+      body: { noteText: 'ملاحظة من الكشف', noteType: 'Treatment' },
+    });
+    expect(note.status).toBe(201);
+
+    const notes = await req('GET', `/v1/patients/${patientId}/notes`, { token: deviceToken, session: sessions.doc });
+    expect(notes.status).toBe(200);
+    expect(notes.json.length).toBe(1);
+
+    const empty = await req('POST', `/v1/patients/${patientId}/notes`, {
+      token: deviceToken,
+      session: sessions.doc,
+      body: { noteText: '   ', noteType: 'General' },
+    });
+    expect(empty.status).toBe(400);
+  });
+
   test('no other part of the app is reachable: billing, inventory, users, backup, generic IPC all 404', async () => {
     for (const p of ['/v1/invoices', '/v1/inventory', '/v1/users', '/v1/backup', '/ipc/inventory:search', '/v1/patients', '/v1/diagnoses', '/']) {
       const r = await req('GET', p, { token: deviceToken, session: sessions.adm });

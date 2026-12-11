@@ -79,6 +79,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
       (!item.roles || item.roles.includes(user?.role || ''))
   );
   const current = navigationItems.find((item) => item.id === currentPage);
+  const demo = (window as any).__DEMO__ as { username: string; password: string } | undefined;
   const fullName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim();
   const initials = `${user?.firstName?.[0] || ''} ${user?.lastName?.[0] || ''}`.trim();
   const today = new Date().toLocaleDateString('ar-EG', {
@@ -188,6 +189,31 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
         </Box>
 
         <Box sx={{ flex: 1 }} />
+
+        {demo && (
+          <Box sx={{ mb: 1, p: 1.1, borderRadius: '10px', bgcolor: 'rgba(255,255,255,0.06)' }}>
+            <Typography sx={{ fontSize: 10.5, color: G.sidebarMuted, lineHeight: 1.5 }}>
+              نسخة تجريبية ببيانات وهمية. كل ما تكتبه محفوظ في متصفحك لوحده.
+            </Typography>
+            <Box
+              component="button"
+              onClick={() => { void (window as any).__DEMO_RESET__?.(); }}
+              sx={{
+                mt: 0.75,
+                p: 0,
+                border: 0,
+                background: 'none',
+                color: G.accent,
+                font: 'inherit',
+                fontSize: 10.5,
+                cursor: 'pointer',
+                textDecoration: 'underline',
+              }}
+            >
+              إعادة ضبط البيانات التجريبية
+            </Box>
+          </Box>
+        )}
 
         <Box
           sx={{
@@ -306,11 +332,13 @@ export const AppShell: React.FC<AppShellProps> = ({ children, currentPage, onNav
         </Box>
 
         <Box component="main" sx={{ flex: 1, minHeight: 0, overflow: 'auto', p: { xs: '12px 12px 20px', md: '16px 20px' } }}>
-          <BackupReminderBanner
-            refreshKey={currentPage}
-            canOpenSettings={user?.role === 'Administrator' || user?.role === 'Dentist'}
-            onOpenSettings={() => onNavigate('settings')}
-          />
+          {!demo && (
+            <BackupReminderBanner
+              refreshKey={currentPage}
+              canOpenSettings={user?.role === 'Administrator' || user?.role === 'Dentist'}
+              onOpenSettings={() => onNavigate('settings')}
+            />
+          )}
           {children}
         </Box>
       </Box>

@@ -30,6 +30,29 @@ const fs = {
   readdirSync: (_p: string) => [] as string[],
   statSync: (p: string) => ({ size: files.get(p)?.length ?? 0, mtime: new Date(), isFile: () => true }),
   copyFileSync: (a: string, b: string) => { const d = files.get(a); if (d) files.set(b, d); },
+  renameSync: (a: string, b: string) => {
+    const d = files.get(a);
+    if (!d) throw new Error(`ENOENT: ${a}`);
+    files.set(b, d);
+    files.delete(a);
+    if (!isLog(b)) onWrite?.(b, d);
+  },
+  rmSync: (p: string) => {
+    files.delete(p);
+    for (const key of Array.from(files.keys())) {
+      if (key.startsWith(p + '/')) files.delete(key);
+    }
+  },
+  rmdirSync: (p: string) => {
+    for (const key of Array.from(files.keys())) {
+      if (key.startsWith(p + '/')) files.delete(key);
+    }
+  },
+  mkdtempSync: (prefix: string) => {
+    const dir = `${prefix}demo${Math.random().toString(36).slice(2, 8)}`;
+    return dir;
+  },
+  utimesSync: () => undefined,
 };
 export default fs;
-export const { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, unlinkSync, readdirSync, statSync, copyFileSync } = fs;
+export const { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, unlinkSync, readdirSync, statSync, copyFileSync, renameSync, rmSync, rmdirSync, mkdtempSync, utimesSync } = fs;

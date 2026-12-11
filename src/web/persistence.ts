@@ -40,3 +40,16 @@ export async function clearAll(): Promise<void> {
   const db = await open();
   db.transaction(STORE, 'readwrite').objectStore(STORE).clear();
 }
+
+export async function clearFile(key: string): Promise<void> {
+  try {
+    const db = await open();
+    await new Promise<void>((resolve, reject) => {
+      const r = db.transaction(STORE, 'readwrite').objectStore(STORE).delete(key);
+      r.onsuccess = () => resolve();
+      r.onerror = () => reject(r.error);
+    });
+  } catch {
+    /* nothing stored is the same outcome */
+  }
+}

@@ -14,7 +14,7 @@ import { DentalChartService } from '../main/services/DentalChartService';
 import { VisitService } from '../main/services/VisitService';
 import demoChart from './demoChart.json';
 import { __preload, __setWriteListener } from './shims/fs';
-import { loadFile, saveFileDebounced } from './persistence';
+import { clearFile, loadFile, saveFileDebounced } from './persistence';
 
 (globalThis as any).Buffer = Buffer;
 (globalThis as any).__SQLJS_CONFIG__ = { locateFile: () => wasmUrl };
@@ -140,6 +140,19 @@ export async function bootstrap(): Promise<void> {
     db.executeUpdate("UPDATE users SET password_hash = ?, is_active = 1 WHERE username = 'demo'", [hash]);
   }
   (window as any).__DEMO__ = { username: 'demo', password: demoPassword };
+  (window as any).__DEMO_RESET__ = async () => {
+    await clearFile(DB_PATH);
+    window.location.reload();
+  };
+
+  // Things a browser page cannot do. Say so in plain Arabic instead of failing oddly.
+  const NOT_IN_DEMO = 'ده مش متاح في النسخة التجريبية. البرنامج الكامل بيعمل كده على جهاز العيادة.';
+  ['backup:export', 'backup:restore', 'backup:run', 'billing:generatePDF'].forEach((channel) => {
+    handlers.set(channel, async () => ({ success: false, error: NOT_IN_DEMO }));
+  });
+  Array.from(handlers.keys())
+    .filter((channel) => channel.startsWith('lan:'))
+    .forEach((channel) => handlers.set(channel, async () => ({ success: false, error: NOT_IN_DEMO })));
 
   (window as any).api = {
     invoke: async (channel: string, ...args: any[]) => {

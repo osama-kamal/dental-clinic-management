@@ -8,6 +8,29 @@
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot" dir="rtl">
+      <div class="boot-card">
+        <div class="boot-spinner"></div>
+        <p class="boot-title">جاري تحميل النسخة التجريبية…</p>
+        <p class="boot-sub">أول زيارة بتبني قاعدة بيانات تجريبية على جهازك، فبتاخد ثواني.</p>
+      </div>
+    </div>
+    <style>
+      #boot {
+        position: fixed; inset: 0; display: grid; place-items: center;
+        background: linear-gradient(160deg, #0b2f1d, #14512f);
+        font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color: #eaf4ee; z-index: 9999;
+      }
+      .boot-card { text-align: center; padding: 24px; }
+      .boot-spinner {
+        width: 38px; height: 38px; margin: 0 auto 16px; border-radius: 50%;
+        border: 3px solid rgba(255,255,255,0.25); border-top-color: #7ee2a8;
+        animation: boot-spin 0.9s linear infinite;
+      }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      .boot-title { font-size: 15px; font-weight: 700; margin: 0 0 6px; }
+      .boot-sub { font-size: 12.5px; color: #b9d3c4; margin: 0; }
+    </style>
     <script>
       // If the bundle never mounts (slow network, blocked script), say so instead of
       // leaving a blank page.

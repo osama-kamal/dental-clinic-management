@@ -3,10 +3,12 @@ import { bootstrap } from './bootstrap';
 bootstrap()
   .then(() => import('../renderer/main'))
   .then(() => {
-    // The app mounted: cancel the blank-page fallback in web.html.
+    // The app mounted: drop the loading screen and cancel the blank-page fallback.
+    document.getElementById('boot')?.remove();
     clearTimeout((window as any).__bootWatch);
   })
   .catch((e) => {
+    document.getElementById('boot')?.remove();
     clearTimeout((window as any).__bootWatch);
     const root = document.getElementById('root')!;
     root.setAttribute('dir', 'rtl');

@@ -1,0 +1,48 @@
+name: Hang probe
+on:
+  push:
+    branches: [ "ci/hang-probe" ]
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install
+      - run: npm run postinstall
+      - run: npm run build
+      - run: npx electron-builder --win --dir
+      - name: Launch with a hanging renderer and capture
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path release -Recurse -Filter "*.exe" | Where-Object { $_.FullName -match "win-unpacked" -and $_.Name -notmatch "elevate" } | Select-Object -First 1
+          Write-Host "exe: $($exe.FullName)"
+          New-Item -ItemType Directory -Force -Path shots | Out-Null
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--simulate-hang=6" -PassThru
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Start-Sleep -Seconds 18
+          for ($i = 1; $i -le 8; $i++) {
+            try {
+              $v = [System.Windows.Forms.SystemInformation]::VirtualScreen
+              $bmp = New-Object System.Drawing.Bitmap $v.Width, $v.Height
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.CopyFromScreen($v.Location, [System.Drawing.Point]::Empty, $v.Size)
+              $bmp.Save("$PWD\shots\screen-$i.png")
+              Write-Host "screen grab $i ok"
+            } catch { Write-Host "screen grab $i failed: $_" }
+            Start-Sleep -Seconds 4
+          }
+          Get-ChildItem $env:TEMP -Filter "hangprobe-*.png" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "probe shot $($_.Name) $($_.Length)"; Copy-Item $_.FullName shots }
+          $log = Join-Path $env:APPDATA "dental-clinic-management\logs\app.log"
+          if (-not (Test-Path $log)) { $log = Join-Path $env:APPDATA "dental-clinic-management\logs\main.log" }
+          if (Test-Path $log) { Write-Host "=== app log"; Get-Content $log -Tail 150 | Write-Host; Copy-Item $log shots } else { Write-Host "no log found"; Get-ChildItem (Join-Path $env:APPDATA "dental-clinic-management") -Recurse -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName } }
+          Write-Host "app still running: $(-not $p.HasExited)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hang-probe
+          path: shots

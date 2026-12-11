@@ -793,6 +793,22 @@ export class DatabaseManager {
           db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_invoice_items_treatment ON invoice_items(treatment_id)');
         },
       },
+      {
+        version: 17,
+        up: (db: SqlJsDatabase) => {
+          // What a treatment type normally uses, set once by the administrator: recording that
+          // treatment takes these quantities out of stock unless the doctor says otherwise.
+          db.run(`CREATE TABLE IF NOT EXISTS treatment_material_defaults (
+            code TEXT NOT NULL,
+            item_id TEXT NOT NULL,
+            quantity REAL NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (code, item_id),
+            FOREIGN KEY (item_id) REFERENCES inventory_items(id)
+          )`);
+        },
+      },
     ];
   }
 

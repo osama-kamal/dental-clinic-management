@@ -23,6 +23,55 @@ export interface InventorySearchQuery {
 export class InventoryService {
   constructor(private db: DatabaseManager) {}
 
+  /** The typical materials for each treatment type, as the administrator set them. */
+  listTreatmentDefaults(): Array<{ code: string; itemId: string; itemName: string; unit: string; quantity: number }> {
+    return this.db
+      .executeQuery<any>(
+        `SELECT d.code, d.item_id, d.quantity, i.name, i.unit_of_measure
+           FROM treatment_material_defaults d
+           JOIN inventory_items i ON i.id = d.item_id
+          ORDER BY d.code, i.name`
+      )
+      .map((row) => ({
+        code: row.code as string,
+        itemId: row.item_id as string,
+        itemName: row.name as string,
+        unit: row.unit_of_measure as string,
+        quantity: Number(row.quantity),
+      }));
+  }
+
+  setTreatmentDefault(input: { code?: string; itemId?: string; quantity?: number }): void {
+    const code = String(input.code || '').trim();
+    const itemId = String(input.itemId || '').trim();
+    const quantity = Number(input.quantity);
+    if (!code) throw new Error('اكتب اسم العلاج');
+    if (!itemId) throw new Error('اختر الصنف من المخزون');
+    if (!Number.isFinite(quantity) || quantity <= 0) throw new Error('الكمية لازم تكون أكبر من صفر');
+    const item = this.db.executeQueryOne<any>('SELECT id FROM inventory_items WHERE id = ?', [itemId]);
+    if (!item) throw new Error('الصنف مش موجود في المخزون');
+    const now = new Date().toISOString();
+    const existing = this.db.executeQueryOne<any>(
+      'SELECT code FROM treatment_material_defaults WHERE code = ? AND item_id = ?',
+      [code, itemId]
+    );
+    if (existing) {
+      this.db.executeUpdate(
+        'UPDATE treatment_material_defaults SET quantity = ?, updated_at = ? WHERE code = ? AND item_id = ?',
+        [quantity, now, code, itemId]
+      );
+      return;
+    }
+    this.db.executeUpdate(
+      'INSERT INTO treatment_material_defaults (code, item_id, quantity, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+      [code, itemId, quantity, now, now]
+    );
+  }
+
+  deleteTreatmentDefault(code: string, itemId: string): void {
+    this.db.executeUpdate('DELETE FROM treatment_material_defaults WHERE code = ? AND item_id = ?', [code, itemId]);
+  }
+
   /**
    * Create a new inventory item
    * Requirements: 6.1

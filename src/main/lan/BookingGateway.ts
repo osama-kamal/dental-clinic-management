@@ -299,6 +299,29 @@ export class BookingGateway {
         return this.send(res, 201, visit);
       }
       // Treatments recorded in the visit. Reception bills these same rows, so nothing is re-typed.
+      // What each treatment type normally uses, so the doctor's form starts with the right
+      // quantities and can change them for this visit. Configuration stays on the main computer.
+      if (route === 'GET /v1/treatment-defaults') {
+        this.userFrom(req, deviceId, CLINICAL);
+        return this.send(
+          res,
+          200,
+          this.o.db
+            .executeQuery<any>(
+              `SELECT d.code, d.item_id, d.quantity, i.name, i.unit_of_measure
+                 FROM treatment_material_defaults d
+                 JOIN inventory_items i ON i.id = d.item_id
+                ORDER BY d.code, i.name`
+            )
+            .map((row) => ({
+              code: row.code,
+              itemId: row.item_id,
+              name: row.name,
+              unit: row.unit_of_measure,
+              quantity: Number(row.quantity),
+            }))
+        );
+      }
       if (req.method === 'GET' && visitTreatments) {
         this.userFrom(req, deviceId, CLINICAL);
         return this.send(res, 200, this.treatmentRows(visitTreatments[1]));
@@ -316,6 +339,13 @@ export class BookingGateway {
           toothNumber: t.toothNumber === undefined || t.toothNumber === null || t.toothNumber === '' ? undefined : Number(t.toothNumber),
           notes: this.str(t.notes, 500) || undefined,
           requestId: requestId ?? undefined,
+          // The quantities this visit actually used: the form's defaults, adjusted by the doctor.
+          materialsUsed: Array.isArray(t.materialsUsed)
+            ? t.materialsUsed.slice(0, 20).map((m: any) => ({
+                itemId: this.str(m?.itemId, 64, true),
+                quantity: Math.round((Number(m?.quantity) || 0) * 100) / 100,
+              })).filter((m: any) => m.quantity > 0)
+            : undefined,
         }));
         if (requestId) {
           const seen = this.o.db.executeQueryOne<any>('SELECT id FROM treatments WHERE request_id = ?', [requestId]);

@@ -265,6 +265,10 @@ export class GatewayClient {
     return this.call(senderId, 'GET', `/v1/visits/${encodeURIComponent(visitId)}/treatments`);
   }
 
+  treatmentDefaults(senderId: number) {
+    return this.call(senderId, 'GET', '/v1/treatment-defaults');
+  }
+
   recordTreatments(senderId: number, visitId: string, treatments: any[], requestId?: string) {
     return this.call(senderId, 'POST', `/v1/visits/${encodeURIComponent(visitId)}/treatments`, { treatments, requestId });
   }

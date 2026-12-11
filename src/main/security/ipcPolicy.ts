@@ -40,6 +40,7 @@ export const PUBLIC_CHANNELS = new Set<string>([
   'gatewayClient:visitOpen',
   'gatewayClient:visitClose',
   'gatewayClient:visitTreatments',
+  'gatewayClient:treatmentDefaults',
   'gatewayClient:treatmentRecord',
   'gatewayClient:notes',
   'gatewayClient:noteCreate',
@@ -68,6 +69,10 @@ export const REQUIRED: Record<string, string> = {
   'inventory:getLowStock': 'inventory:read',
   'inventory:getTransactionHistory': 'inventory:read',
   'inventory:search': 'inventory:read',
+  // What a treatment type normally uses: configuration, administrator only.
+  'inventory:listTreatmentDefaults': 'inventory:read',
+  'inventory:setTreatmentDefault': 'inventory:update',
+  'inventory:deleteTreatmentDefault': 'inventory:update',
   'reports:inventory': 'inventory:read',
   'purchases:record': 'inventory:update',
   'purchases:list': 'inventory:read',

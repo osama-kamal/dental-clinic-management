@@ -194,6 +194,10 @@ const VisitPanel: React.FC<{ appointmentId: string; patientId: string; dentistId
   const [treatmentNotes, setTreatmentNotes] = useState('');
   const [treatmentError, setTreatmentError] = useState('');
   const [recording, setRecording] = useState(false);
+  // What each treatment type normally uses, set by the administrator on the main computer.
+  const [materialDefaults, setMaterialDefaults] = useState<any[]>([]);
+  // The quantities this visit actually used: start from the defaults, the doctor can change them.
+  const [usedMaterials, setUsedMaterials] = useState<Record<string, string>>({});
   // One id per recording attempt: a retry after a lost answer is the same treatment, not a second one.
   const requestId = useRef<string | null>(null);
 
@@ -216,6 +220,26 @@ const VisitPanel: React.FC<{ appointmentId: string; patientId: string; dentistId
     if (visit?.id) void loadTreatments(visit.id);
   }, [visit?.id, loadTreatments]);
 
+  useEffect(() => {
+    (async () => {
+      const res = await ipcClient.clientTreatmentDefaults();
+      if (res.success) setMaterialDefaults(Array.isArray(res.data) ? res.data : []);
+    })();
+  }, []);
+
+  // The materials mapped to the chosen treatment, with the usual quantity filled in.
+  const mappedMaterials = materialDefaults.filter((d) => d.code === treatmentType);
+  useEffect(() => {
+    setUsedMaterials((current) => {
+      const next: Record<string, string> = {};
+      for (const m of mappedMaterials) {
+        next[m.itemId] = current[m.itemId] ?? String(m.quantity);
+      }
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [treatmentType, materialDefaults.length]);
+
   const recordTreatment = async () => {
     if (!visit) return;
     const toothNumber = Number(tooth);
@@ -231,9 +255,19 @@ const VisitPanel: React.FC<{ appointmentId: string; patientId: string; dentistId
     setRecording(true);
     setTreatmentError('');
     if (!requestId.current) requestId.current = `${visit.id}-${crypto.randomUUID()}`;
+    const materialsUsed = mappedMaterials
+      .map((m) => ({ itemId: m.itemId, quantity: Number(usedMaterials[m.itemId]) }))
+      .filter((m) => Number.isFinite(m.quantity) && m.quantity > 0);
     const res = await ipcClient.clientRecordTreatments(
       visit.id,
-      [{ code: treatmentType, description: treatmentType, toothNumber, estimatedCost, notes: treatmentNotes.trim() || undefined }],
+      [{
+        code: treatmentType,
+        description: treatmentType,
+        toothNumber,
+        estimatedCost,
+        notes: treatmentNotes.trim() || undefined,
+        materialsUsed: materialsUsed.length ? materialsUsed : undefined,
+      }],
       requestId.current
     );
     if (res.success) {
@@ -242,6 +276,7 @@ const VisitPanel: React.FC<{ appointmentId: string; patientId: string; dentistId
       setTooth('');
       setCost('');
       setTreatmentNotes('');
+      setUsedMaterials({});
       onChanged();
     } else {
       const message = res.error || '';
@@ -390,6 +425,24 @@ const VisitPanel: React.FC<{ appointmentId: string; patientId: string; dentistId
               تسجيل العلاج
             </Button>
           </Box>
+          {mappedMaterials.length > 0 && (
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', mt: 1.5 }}>
+              <Typography sx={{ fontSize: 12.5, color: G.textSecondary }}>خامات بتتخصم من المخزون:</Typography>
+              {mappedMaterials.map((m) => (
+                <TextField
+                  key={m.itemId}
+                  size="small"
+                  label={`${m.name} (${m.unit})`}
+                  value={usedMaterials[m.itemId] ?? ''}
+                  onChange={(e) =>
+                    setUsedMaterials((current) => ({ ...current, [m.itemId]: e.target.value.replace(/[^0-9.]/g, '').slice(0, 6) }))
+                  }
+                  inputProps={{ dir: 'ltr' }}
+                  sx={{ width: 170 }}
+                />
+              ))}
+            </Box>
+          )}
         </Box>
       )}
     </Paper>

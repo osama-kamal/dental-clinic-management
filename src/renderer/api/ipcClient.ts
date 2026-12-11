@@ -249,6 +249,11 @@ export class IpcClient {
   }
 
   /** Treatments recorded in a visit, cut down to invoice lines. */
+  /** What each treatment type normally uses, so the doctor's form can start from it. */
+  async clientTreatmentDefaults() {
+    return this.invoke('gatewayClient:treatmentDefaults');
+  }
+
   async getTreatmentsForVisitBilling(visitId: string) {
     return this.invoke('billing:treatmentsForVisit', visitId);
   }
@@ -561,6 +566,18 @@ export class IpcClient {
 
   async getInventoryTransactionHistory(itemId: string) {
     return mapData(await this.invoke('inventory:getTransactionHistory', itemId), transactionToUi);
+  }
+
+  async listTreatmentMaterials() {
+    return this.invoke('inventory:listTreatmentDefaults');
+  }
+
+  async setTreatmentMaterial(input: { code: string; itemId: string; quantity: number }) {
+    return this.invoke('inventory:setTreatmentDefault', input);
+  }
+
+  async deleteTreatmentMaterial(code: string, itemId: string) {
+    return this.invoke('inventory:deleteTreatmentDefault', code, itemId);
   }
 
   async searchInventory(searchQuery: any) {

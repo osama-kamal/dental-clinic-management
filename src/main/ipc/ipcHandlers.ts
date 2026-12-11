@@ -841,6 +841,37 @@ export function setupIpcHandlers(
   });
 
   // ==================== Inventory Handlers ====================
+  // What a treatment type normally uses. Administrator-only: this is configuration, not a
+  // reception task, and it is what makes a recorded treatment move stock without a stock screen.
+  ipcMain.handle('inventory:listTreatmentDefaults', async () => {
+    try {
+      return { success: true, data: inventoryService.listTreatmentDefaults() };
+    } catch (error) {
+      logger.error('List treatment material defaults failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('inventory:setTreatmentDefault', async (event, input: any) => {
+    try {
+      inventoryService.setTreatmentDefault(input || {});
+      return { success: true, data: inventoryService.listTreatmentDefaults() };
+    } catch (error) {
+      logger.error('Set treatment material default failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('inventory:deleteTreatmentDefault', async (event, code: string, itemId: string) => {
+    try {
+      inventoryService.deleteTreatmentDefault(String(code || ''), String(itemId || ''));
+      return { success: true, data: inventoryService.listTreatmentDefaults() };
+    } catch (error) {
+      logger.error('Delete treatment material default failed', { error });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
   ipcMain.handle('inventory:createItem', async (event, itemData: any, createdBy: string) => {
     try {
       const item = inventoryService.createItem(itemData);
@@ -1404,6 +1435,10 @@ export function setupIpcHandlers(
 
     ipcMain.handle('gatewayClient:visitTreatments', async (event, visitId: string) => {
       return client.visitTreatments(senderOf(event), String(visitId));
+    });
+
+    ipcMain.handle('gatewayClient:treatmentDefaults', async (event) => {
+      return client.treatmentDefaults(senderOf(event));
     });
 
     ipcMain.handle('gatewayClient:treatmentRecord', async (event, visitId: string, treatments: any[], requestId?: string) => {

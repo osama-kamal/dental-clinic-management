@@ -293,6 +293,59 @@ describe('booking gateway (sample data, real TLS on localhost)', () => {
     expect(empty.status).toBe(400);
   });
 
+  test('a recorded treatment takes the mapped materials out of stock once, even on retry', async () => {
+    const now = new Date().toISOString();
+    db.executeUpdate(
+      'INSERT INTO inventory_items (id, name, category, unit_of_measure, current_quantity, minimum_threshold, unit_cost, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ['item-composite', 'كومبوزيت', 'Consumables', 'أمبولة', 10, 2, 40, now, now]
+    );
+    db.executeUpdate(
+      'INSERT INTO treatment_material_defaults (code, item_id, quantity, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+      ['حشو', 'item-composite', 2, now, now]
+    );
+
+    // The doctor's form reads the usual quantities from the main computer.
+    const defaults = await req('GET', '/v1/treatment-defaults', { token: deviceToken, session: sessions.doc });
+    expect(defaults.status).toBe(200);
+    expect(defaults.json).toEqual([{ code: 'حشو', itemId: 'item-composite', name: 'كومبوزيت', unit: 'أمبولة', quantity: 2 }]);
+    expect((await req('GET', '/v1/treatment-defaults', { token: deviceToken, session: sessions.rec })).status).toBe(403);
+
+    const book = await req('POST', '/v1/appointments', {
+      token: deviceToken,
+      session: sessions.rec,
+      body: { dentistId, startTime: new Date(Date.now() + 4 * 86_400_000).toISOString(), duration: 30, appointmentType: 'Checkup', patientId },
+    });
+    const open = await req('POST', '/v1/visits', {
+      token: deviceToken,
+      session: sessions.doc,
+      body: { appointmentId: book.json.id, chiefComplaint: 'ألم' },
+    });
+    const visitId = open.json.id;
+
+    const body = {
+      requestId: 'req-stock-1',
+      treatments: [{ code: 'حشو', description: 'حشو كومبوزيت', toothNumber: 36, estimatedCost: 450, materialsUsed: [{ itemId: 'item-composite', quantity: 3 }] }],
+    };
+    const first = await req('POST', `/v1/visits/${visitId}/treatments`, { token: deviceToken, session: sessions.doc, body });
+    expect([200, 201]).toContain(first.status);
+    const afterFirst = db.executeQueryOne<any>('SELECT current_quantity FROM inventory_items WHERE id = ?', ['item-composite']);
+    expect(afterFirst.current_quantity).toBe(7);
+
+    // The same request id is a retry, not a second treatment: stock does not move again.
+    const retry = await req('POST', `/v1/visits/${visitId}/treatments`, { token: deviceToken, session: sessions.doc, body });
+    expect([200, 201]).toContain(retry.status);
+    const afterRetry = db.executeQueryOne<any>('SELECT current_quantity FROM inventory_items WHERE id = ?', ['item-composite']);
+    expect(afterRetry.current_quantity).toBe(7);
+    const treatments = db.executeQuery<any>("SELECT id FROM treatments WHERE visit_id = ?", [visitId]);
+    expect(treatments).toHaveLength(1);
+
+    // The movement is tied to the treatment, so the stock history says which one used it.
+    const movement = db.executeQueryOne<any>(
+      "SELECT quantity_change, reference_id FROM inventory_transactions WHERE item_id = 'item-composite'"
+    );
+    expect(movement).toMatchObject({ quantity_change: -3, reference_id: treatments[0].id });
+  });
+
   test('the doctor sees the payment status of the booking, read only; reception cannot use that route', async () => {
     const now = new Date().toISOString();
     db.executeUpdate(

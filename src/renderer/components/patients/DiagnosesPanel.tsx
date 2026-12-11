@@ -330,29 +330,61 @@ export const DiagnosesPanel: React.FC<DiagnosesPanelProps> = ({ patientId, patie
       {/* Print sheet: only this block is printed. It carries the clinic's own name, because a
           sheet the patient takes home has to say where it came from. */}
       <Box className="diagnoses-print" sx={{ display: 'none' }}>
-        <Typography sx={{ fontSize: 16, fontWeight: 700, color: '#14532d' }}>{clinic.name || 'عيادة الأسنان'}</Typography>
-        {(clinic.address || clinic.phone) && (
-          <Typography sx={{ fontSize: 11, color: '#555', mb: 1.5 }}>
-            {[clinic.address, clinic.phone].filter(Boolean).join(' · ')}
-          </Typography>
-        )}
-        <Typography sx={{ fontSize: 18, fontWeight: 700, mb: 1 }}>تشخيصات: {patientName}</Typography>
-        <Typography sx={{ fontSize: 12, mb: 2 }}>طُبعت في {formatArabicDate(new Date().toISOString())}</Typography>
-        {rows.map((row) => (
-          <Box key={`p-${row.id}`} sx={{ mb: 1.2, borderBottom: '1px solid #ddd', pb: 0.8 }}>
-            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
-              {row.title}
-              {row.toothNumber ? ` — سن ${row.toothNumber}` : ''}
-              {row.severity ? ` — ${SEVERITY_LABEL[row.severity] || row.severity}` : ''}
-            </Typography>
-            <Typography sx={{ fontSize: 11.5 }}>
-              {formatArabicDate(row.createdAt)}
-              {row.visitId && visitDate(row.visitId) ? ` · زيارة ${visitDate(row.visitId)}` : ''}
-              {row.dentistName ? ` · ${row.dentistName}` : ''}
-            </Typography>
-            {row.details ? <Typography sx={{ fontSize: 11.5 }}>{row.details}</Typography> : null}
-          </Box>
-        ))}
+        {/* A table, not a stack of boxes: a table head repeats on every printed page, so a
+            loose sheet still says which clinic and which patient it belongs to. */}
+        <table className="diagnoses-sheet">
+          <thead>
+            <tr>
+              <th>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  {clinic.logoData ? (
+                    <Box
+                      component="img"
+                      alt=""
+                      src={`data:${clinic.logoType || 'image/png'};base64,${clinic.logoData}`}
+                      sx={{ maxHeight: 34, maxWidth: 54 }}
+                    />
+                  ) : null}
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography sx={{ fontSize: 13, fontWeight: 700, color: '#14532d' }}>
+                      {clinic.name || 'عيادة الأسنان'}
+                    </Typography>
+                    <Typography sx={{ fontSize: 10.5, color: '#555' }}>
+                      {[clinic.address, clinic.phone].filter(Boolean).join(' · ')}
+                    </Typography>
+                  </Box>
+                </Box>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <Typography sx={{ fontSize: 17, fontWeight: 700 }}>تشخيصات: {patientName}</Typography>
+                <Typography sx={{ fontSize: 11.5, color: '#555', mb: 1.5 }}>
+                  طُبعت في {formatArabicDate(new Date().toISOString())}
+                </Typography>
+              </td>
+            </tr>
+            {rows.map((row) => (
+              <tr key={`p-${row.id}`}>
+                <td style={{ borderBottom: '1px solid #ddd', padding: '6px 0' }}>
+                  <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
+                    {row.title}
+                    {row.toothNumber ? ` — سن ${row.toothNumber}` : ''}
+                    {row.severity ? ` — ${SEVERITY_LABEL[row.severity] || row.severity}` : ''}
+                  </Typography>
+                  <Typography sx={{ fontSize: 11.5 }}>
+                    {formatArabicDate(row.createdAt)}
+                    {row.visitId && visitDate(row.visitId) ? ` · زيارة ${visitDate(row.visitId)}` : ''}
+                    {row.dentistName ? ` · ${row.dentistName}` : ''}
+                  </Typography>
+                  {row.details ? <Typography sx={{ fontSize: 11.5 }}>{row.details}</Typography> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </Box>
 
       <Dialog open={open} onClose={() => setOpen(false)} maxWidth="sm" fullWidth>

@@ -154,8 +154,27 @@ code {
     inset-inline-start: 0;
     top: 0;
     width: 100%;
-    padding: 24px;
+    /* Room at the top for the running header, which sits on every page. */
+    padding: 56px 24px 24px;
     color: #111;
+  }
+  /* A table head repeats at the top of every printed page, and the rows flow under it without
+     overlapping it, which a fixed box cannot do. */
+  .diagnoses-print .diagnoses-sheet {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .diagnoses-print .diagnoses-sheet thead {
+    display: table-header-group;
+  }
+  .diagnoses-print .diagnoses-sheet thead th {
+    text-align: start;
+    padding: 0 0 6px;
+    border-bottom: 1px solid #999;
+  }
+  .diagnoses-print .diagnoses-sheet tbody td {
+    text-align: start;
+    vertical-align: top;
   }
 
   /* The receipt is the invoice that is open in its dialog. The dialog itself is only a frame,

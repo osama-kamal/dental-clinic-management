@@ -263,3 +263,16 @@ code {
 .tooth-tile.tile-picked.tile-completed {
   box-shadow: inset 0 0 0 2px #1976d2, inset 0 0 0 4px #9e9e9e;
 }
+
+/* Phone: the library's upper/lower/both toggle is wider than the card, so it would be
+   clipped at the card edge. The picker always shows both arches on a phone, and the
+   teeth themselves scroll sideways as they do in the patient file. */
+@media (max-width: 899px) {
+  .tooth-picker-card .chart-surface .odon-arch-toggle {
+    display: none !important;
+  }
+  .tooth-picker-card .chart-surface {
+    padding-left: 0;
+    padding-right: 0;
+  }
+}

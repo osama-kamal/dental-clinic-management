@@ -129,7 +129,7 @@ export const OdontogramToothPicker: React.FC<OdontogramToothPickerProps> = ({
   }, [selected, planned, completed]);
 
   return (
-    <Paper sx={{ p: 3 }}>
+    <Paper className="tooth-picker-card" sx={{ p: 3 }}>
       <Typography variant="h6" gutterBottom>
         مخطط الأسنان
       </Typography>

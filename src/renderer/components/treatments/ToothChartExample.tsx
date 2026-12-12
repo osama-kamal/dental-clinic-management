@@ -217,10 +217,10 @@ export const ToothChartExample: React.FC = () => {
               الدليل
             </Typography>
             <Typography variant="body2" gutterBottom>
-              • Click teeth to select for treatment
+              • اضغط على السن لاختياره للعلاج
             </Typography>
             <Typography variant="body2" gutterBottom>
-              • Orange: planned treatment, grey: completed
+              • برتقالي: علاج مخطط، رمادي: مكتمل
             </Typography>
           </Paper>
         </Grid>

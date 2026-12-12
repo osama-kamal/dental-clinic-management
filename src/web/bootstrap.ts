@@ -115,6 +115,104 @@ async function seed(db: DatabaseManager, auth: AuthService, demoPassword: string
   ].forEach(([name, category, unitOfMeasure, currentQuantity, minimumThreshold, unitCost]) =>
     inventory.createItem({ name, category, unitOfMeasure, currentQuantity, minimumThreshold, unitCost } as any)
   );
+
+  // Twelve more patients, so the list and the reports look like a clinic rather than a test.
+  const morePeople: Array<[string, string, string, string, string[]]> = [
+    ['Mahmoud', 'El-Sayed', '1972-02-11', '0100 000 0007', ['Aspirin']],
+    ['Hoda', 'Fawzy', '1990-12-05', '0100 000 0008', []],
+    ['Karim', 'Nabil', '1985-06-19', '0100 000 0009', []],
+    ['Dina', 'Shawky', '1998-09-27', '0100 000 0010', ['Penicillin', 'Latex']],
+    ['Tarek', 'Hegazy', '1964-04-02', '0100 000 0011', []],
+    ['Mai', 'Abdelrahman', '2003-08-15', '0100 000 0012', []],
+    ['Sherif', 'Kamal', '1979-01-08', '0100 000 0013', []],
+    ['Nada', 'Younis', '1993-11-30', '0100 000 0014', []],
+    ['Amr', 'Zaki', '1968-07-21', '0100 000 0015', ['Ibuprofen']],
+    ['Rania', 'Sabry', '1987-03-03', '0100 000 0016', []],
+    ['Hany', 'Mostafa', '1991-10-12', '0100 000 0017', []],
+    ['Salma', 'Adel', '2000-05-06', '0100 000 0018', []],
+  ];
+  const extra = morePeople.map(([firstName, lastName, dob, phone, allergies]) =>
+    patients.createPatient({ firstName, lastName, dateOfBirth: new Date(dob), phone, allergies, email: `${firstName.toLowerCase()}@example.com` })
+  );
+  const everyone = [...created, ...extra];
+
+  // A month of finished work behind today, so the dashboard and the reports have numbers.
+  const history: Array<[number, number, string, string, number, number]> = [
+    [0, 2, 'D1110', 'Scaling and polishing', 450, 450],
+    [1, 3, 'D2391', 'Composite filling', 900, 400],
+    [2, 4, 'T46', 'علاج عصب', 1800, 1800],
+    [3, 5, 'D7140', 'خلع ضرس', 600, 600],
+    [4, 6, 'D1110', 'Scaling and polishing', 450, 0],
+    [5, 7, 'D2391', 'Composite filling', 900, 900],
+    [6, 8, 'D9310', 'استشارة', 250, 250],
+    [7, 9, 'T16', 'حشو كومبوزيت', 900, 500],
+    [8, 11, 'D1110', 'Scaling and polishing', 450, 450],
+    [9, 12, 'T46', 'علاج عصب', 1800, 900],
+    [10, 14, 'D7140', 'خلع ضرس', 600, 600],
+    [11, 16, 'D2391', 'Composite filling', 900, 0],
+    [0, 18, 'D9310', 'استشارة', 250, 250],
+    [3, 21, 'D1110', 'Scaling and polishing', 450, 450],
+    [5, 24, 'D7140', 'خلع ضرس', 600, 600],
+  ];
+  history.forEach(([patientIndex, daysAgo, code, description, cost, paid], i) => {
+    try {
+      const patient = everyone[patientIndex % everyone.length];
+      const appt = appts.createAppointment(
+        {
+          patientId: patient.id,
+          dentistId: i % 2 ? dentist2.id : dentist.id,
+          startTime: slot(-daysAgo, 9 + (i % 6)),
+          duration: 30,
+          appointmentType: 'Treatment',
+        },
+        admin.id
+      );
+      appts.setStatus(appt.id, 'Completed');
+      const visit = visits.openVisit({ appointmentId: appt.id, createdBy: dentist.id });
+      const visitPlan = treatments.addTreatmentsToVisit(
+        visit.id,
+        [{ code, description, estimatedCost: cost }],
+        dentist.id
+      );
+      visits.closeVisit(visit.id, { notes: 'تم العلاج، والمريض بخير.' });
+      const treatmentId = visitPlan.treatments[0].id;
+      treatments.completeTreatment(treatmentId, { completedBy: dentist.id });
+      const invoice = billing.createInvoice({ patientId: patient.id, treatmentIds: [treatmentId], taxRate: 0 }, admin.id);
+      if (paid > 0) {
+        billing.recordPayment(
+          invoice.id,
+          { amount: paid, method: i % 3 === 0 ? 'Card' : 'Cash', date: new Date() },
+          admin.id
+        );
+      }
+    } catch {
+      /* the demo should still open if one seeded row is rejected */
+    }
+  });
+
+  // A diagnosis or two on every patient, so any file a visitor opens has something in it.
+  const dxTemplates: Array<[number, string, string, string]> = [
+    [26, 'تسوس عميق', 'Moderate', 'تسوس في السطح الإطباقي مع حساسية للبرد'],
+    [36, 'التهاب لثة', 'Mild', 'نزيف بسيط عند التنظيف'],
+    [46, 'التهاب لب', 'Severe', 'ألم مستمر يوقظ المريض ليلاً'],
+    [16, 'كسر في التاج', 'Moderate', 'كسر قديم في الحافة الإنسية'],
+    [24, 'تسوس سطحي', 'Mild', 'بقعة بيضاء على السطح الدهليزي'],
+  ];
+  everyone.forEach((patient, i) => {
+    const first = dxTemplates[i % dxTemplates.length];
+    const second = dxTemplates[(i + 2) % dxTemplates.length];
+    [first, second].forEach(([toothNumber, title, severity, details]) => {
+      try {
+        diagnoses.createDiagnosis(
+          patient.id,
+          { toothNumber, title, severity, details } as any,
+          i % 2 ? dentist2.id : dentist.id
+        );
+      } catch {
+        /* ignore a rejected row */
+      }
+    });
+  });
 }
 
 export async function bootstrap(): Promise<void> {

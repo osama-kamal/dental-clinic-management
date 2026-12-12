@@ -9,11 +9,16 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { ToothChart } from './ToothChart';
+import { OdontogramToothPicker } from './OdontogramToothPicker';
 import { ipcClient } from '../../api/ipcClient';
 import { useAuth } from '../../context/AuthContext';
 
 type ToothStatusValue = 'cavity' | 'filled';
+
+/**
+ * Teeth are FDI numbers (11-48) everywhere here: the chart draws FDI, and the treatment
+ * service only accepts FDI tooth numbers.
+ */
 
 /**
  * Tooth chart treatment planning.
@@ -120,13 +125,11 @@ export const ToothChartExample: React.FC = () => {
 
       <Grid container spacing={3}>
         <Grid item xs={12} md={8}>
-          <ToothChart
-            selectedTeeth={selectedTeeth}
-            toothStatuses={toothStatuses}
-            onToothSelect={handleToothSelect}
-            selectable={true}
-            showLabels={true}
-            numberingSystem="universal"
+          <OdontogramToothPicker
+            selected={selectedTeeth}
+            planned={toothStatuses.filter((t) => t.status === 'cavity').map((t) => t.toothNumber)}
+            completed={toothStatuses.filter((t) => t.status === 'filled').map((t) => t.toothNumber)}
+            onToggle={handleToothSelect}
           />
         </Grid>
 

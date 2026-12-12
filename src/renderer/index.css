@@ -237,3 +237,29 @@ code {
 .chart-surface .primary-hidden {
   visibility: hidden !important;
 }
+
+/* Treatment-plan tooth picker: the plan's own colours, painted onto the odontogram tiles.
+   The patient file's chart never carries these classes. */
+.tooth-tile.tile-picked,
+.tooth-tile.tile-planned,
+.tooth-tile.tile-completed {
+  border-radius: 6px;
+}
+.tooth-tile.tile-picked {
+  background: rgba(25, 118, 210, 0.14);
+  box-shadow: inset 0 0 0 2px #1976d2;
+}
+.tooth-tile.tile-planned {
+  background: rgba(255, 152, 0, 0.16);
+  box-shadow: inset 0 0 0 2px #ff9800;
+}
+.tooth-tile.tile-completed {
+  background: rgba(158, 158, 158, 0.22);
+  box-shadow: inset 0 0 0 2px #9e9e9e;
+}
+.tooth-tile.tile-picked.tile-planned {
+  box-shadow: inset 0 0 0 2px #1976d2, inset 0 0 0 4px #ff9800;
+}
+.tooth-tile.tile-picked.tile-completed {
+  box-shadow: inset 0 0 0 2px #1976d2, inset 0 0 0 4px #9e9e9e;
+}

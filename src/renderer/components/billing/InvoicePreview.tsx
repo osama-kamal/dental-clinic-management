@@ -29,6 +29,15 @@ import { InvoiceEditDialog } from './InvoiceEditDialog';
 import { ipcClient } from '../../api/ipcClient';
 import { G } from '../../theme/green';
 
+// Payment methods are stored in English; the receipt is a document the patient reads.
+const METHOD_LABEL: Record<string, string> = {
+  Cash: 'نقدي',
+  'Credit Card': 'بطاقة ائتمان',
+  'Debit Card': 'بطاقة خصم',
+  Check: 'شيك',
+  Insurance: 'تأمين',
+};
+
 interface InvoiceItem {
   description: string;
   quantity: number;
@@ -365,14 +374,15 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoiceId, open,
                         color="text.secondary"
                         sx={{ textDecoration: payment.reversedAt ? 'line-through' : 'none' }}
                       >
-                        {formatArabicDate(payment.paymentDate)} - {payment.paymentMethod}
+                        {formatArabicDate(payment.paymentDate)} - {METHOD_LABEL[payment.paymentMethod] || payment.paymentMethod}
                         {payment.reversedAt ? ' (معكوسة)' : ''}
                       </Typography>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Typography variant="body2">-{money(payment.amount)}</Typography>
+                        <Typography variant="body2">{money(payment.amount)}</Typography>
                         {isAdmin && !payment.reversedAt && invoice.status !== 'Cancelled' && (
                           <Button
                             size="small"
+                            className="no-print"
                             startIcon={<Undo fontSize="small" />}
                             onClick={() => {
                               setReason('');

@@ -97,8 +97,8 @@ async function seed(db: DatabaseManager, auth: AuthService, demoPassword: string
   );
 
   const plan = treatments.createTreatmentPlan(created[0].id, [
-    { code: 'D2391', description: 'Composite filling', estimatedCost: 900, toothNumber: 26 },
-    { code: 'D1110', description: 'Scaling and polishing', estimatedCost: 450 },
+    { code: 'D2391', description: 'حشو كومبوزيت', estimatedCost: 900, toothNumber: 26 },
+    { code: 'D1110', description: 'تنظيف وتلميع', estimatedCost: 450 },
   ], dentist.id);
   treatments.completeTreatment(plan.treatments[0].id, { completedBy: dentist.id });
   // A charted mouth, so the dental chart tab has a real chart to show.
@@ -138,20 +138,20 @@ async function seed(db: DatabaseManager, auth: AuthService, demoPassword: string
 
   // A month of finished work behind today, so the dashboard and the reports have numbers.
   const history: Array<[number, number, string, string, number, number]> = [
-    [0, 2, 'D1110', 'Scaling and polishing', 450, 450],
-    [1, 3, 'D2391', 'Composite filling', 900, 400],
+    [0, 2, 'D1110', 'تنظيف وتلميع', 450, 450],
+    [1, 3, 'D2391', 'حشو كومبوزيت', 900, 400],
     [2, 4, 'T46', 'علاج عصب', 1800, 1800],
     [3, 5, 'D7140', 'خلع ضرس', 600, 600],
-    [4, 6, 'D1110', 'Scaling and polishing', 450, 0],
-    [5, 7, 'D2391', 'Composite filling', 900, 900],
+    [4, 6, 'D1110', 'تنظيف وتلميع', 450, 0],
+    [5, 7, 'D2391', 'حشو كومبوزيت', 900, 900],
     [6, 8, 'D9310', 'استشارة', 250, 250],
     [7, 9, 'T16', 'حشو كومبوزيت', 900, 500],
-    [8, 11, 'D1110', 'Scaling and polishing', 450, 450],
+    [8, 11, 'D1110', 'تنظيف وتلميع', 450, 450],
     [9, 12, 'T46', 'علاج عصب', 1800, 900],
     [10, 14, 'D7140', 'خلع ضرس', 600, 600],
-    [11, 16, 'D2391', 'Composite filling', 900, 0],
+    [11, 16, 'D2391', 'حشو كومبوزيت', 900, 0],
     [0, 18, 'D9310', 'استشارة', 250, 250],
-    [3, 21, 'D1110', 'Scaling and polishing', 450, 450],
+    [3, 21, 'D1110', 'تنظيف وتلميع', 450, 450],
     [5, 24, 'D7140', 'خلع ضرس', 600, 600],
   ];
   history.forEach(([patientIndex, daysAgo, code, description, cost, paid], i) => {

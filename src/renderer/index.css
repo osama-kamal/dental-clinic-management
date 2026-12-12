@@ -183,6 +183,11 @@ code {
   #invoice-content * {
     visibility: visible;
   }
+  /* Controls that only make sense on screen (the reverse-payment button) must not reach paper. */
+  #invoice-content .no-print,
+  #invoice-content .no-print * {
+    display: none !important;
+  }
   #invoice-content {
     position: absolute;
     inset: 0;

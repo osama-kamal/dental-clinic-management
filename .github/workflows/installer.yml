@@ -39,6 +39,7 @@ jobs:
       - name: Build and package the NSIS installer
         run: npm run package:win
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Hash and list the installer

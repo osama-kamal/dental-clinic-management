@@ -5,7 +5,9 @@ on:
     inputs:
       ref:
         description: Exact commit SHA to build
-        required: true
+        required: false
+  push:
+    branches: [ "ci/installer" ]
 
 jobs:
   installer:
@@ -15,7 +17,7 @@ jobs:
       - name: Checkout the pinned revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || '42869293fc8cba2080022e05d6c6d88eb39f6926' }}
           fetch-depth: 0
 
       - name: Report the revision actually checked out

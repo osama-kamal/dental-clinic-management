@@ -1,0 +1,89 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Exact commit SHA to build
+        required: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout the pinned revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Report the revision actually checked out
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          git log -1 --format="%H %ad %s" --date=iso
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Rebuild native modules for Electron
+        run: npm run postinstall
+
+      - name: Build and package the NSIS installer
+        run: npm run package:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Hash and list the installer
+        shell: pwsh
+        run: |
+          Get-ChildItem release -Filter *.exe | ForEach-Object {
+            Write-Host "installer: $($_.Name) $([math]::Round($_.Length/1MB,1)) MB"
+            (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+          }
+
+      - name: Launch the packaged build and capture the window
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path release -Recurse -Filter "*.exe" | Where-Object { $_.FullName -match "win-unpacked" -and $_.Name -notmatch "elevate" } | Select-Object -First 1
+          Write-Host "exe: $($exe.FullName)"
+          New-Item -ItemType Directory -Force -Path shots | Out-Null
+          $p = Start-Process -FilePath $exe.FullName -PassThru
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Start-Sleep -Seconds 20
+          for ($i = 1; $i -le 4; $i++) {
+            try {
+              $v = [System.Windows.Forms.SystemInformation]::VirtualScreen
+              $bmp = New-Object System.Drawing.Bitmap $v.Width, $v.Height
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.CopyFromScreen($v.Location, [System.Drawing.Point]::Empty, $v.Size)
+              $bmp.Save("$PWD\shots\launch-$i.png")
+              Write-Host "screen grab $i ok"
+            } catch { Write-Host "screen grab $i failed: $_" }
+            Start-Sleep -Seconds 3
+          }
+          $log = Join-Path $env:APPDATA "dental-clinic-management\logs\app.log"
+          if (-not (Test-Path $log)) { $log = Join-Path $env:APPDATA "dental-clinic-management\logs\main.log" }
+          if (Test-Path $log) { Write-Host "=== app log"; Get-Content $log -Tail 120 | Write-Host; Copy-Item $log shots } else { Write-Host "no app log"; Get-ChildItem (Join-Path $env:APPDATA "dental-clinic-management") -Recurse -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName } }
+          Write-Host "app still running: $(-not $p.HasExited)"
+          Get-Process | Where-Object { $_.ProcessName -like "*Dental*" -or $_.ProcessName -like "*dental*" } | Select-Object ProcessName, Id | Format-Table | Write-Host
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dental-clinic-windows-installer
+          path: release/*.exe
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch-shots
+          path: shots
+          retention-days: 14
